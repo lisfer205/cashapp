@@ -15,7 +15,8 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,6 +49,41 @@ if (!existsSync(BINARIO_VITE)) {
     `      npm run instalar\n`
   );
   process.exit(1);
+}
+
+/**
+ * Cria um .env de desenvolvimento com uma chave nova.
+ *
+ * Chamado so quando o arquivo nao existe. A chave gerada aqui vale
+ * apenas para a sua maquina — no servidor de casa, gere outra.
+ */
+function criarEnvDeDesenvolvimento() {
+  const chave = randomBytes(32).toString('base64');
+
+  const conteudo = [
+    '# Configuracao LOCAL de desenvolvimento do Cashapp.',
+    '# Gerado automaticamente por scripts/dev.js.',
+    '# Este arquivo NAO vai para o Git (ver .gitignore).',
+    '# Para o servidor de casa, gere uma CHAVE_MESTRA diferente.',
+    '',
+    'PORTA_WEB=8080',
+    'API_PORTA=3000',
+    'TZ=America/Sao_Paulo',
+    '',
+    'RP_NOME=Cashapp',
+    'RP_ID=localhost',
+    'ORIGEM_ESPERADA=http://localhost:5173',
+    '',
+    `CHAVE_MESTRA=${chave}`,
+    '',
+  ].join('\n');
+
+  writeFileSync(ARQUIVO_ENV, conteudo, { encoding: 'utf8', mode: 0o600 });
+
+  console.log(
+    `${CORES.aviso}Criei um arquivo .env com uma chave de criptografia nova.${CORES.fim}\n` +
+    `  Ele fica so na sua maquina e nao vai para o Git.\n`,
+  );
 }
 
 // ---------------------------------------------------------------
@@ -140,11 +176,16 @@ process.on('SIGTERM', () => encerrarTudo(0));
 // um arquivo dela muda. Nao precisa de nodemon.
 const argumentosApi = ['--watch'];
 
-// Se existir um .env na raiz, o Node carrega sozinho (recurso
-// nativo, sem a biblioteca dotenv).
-if (existsSync(ARQUIVO_ENV)) {
-  argumentosApi.push(`--env-file=${ARQUIVO_ENV}`);
+// A API so grava dados criptografados, entao ela nao sobe sem a
+// CHAVE_MESTRA. Em desenvolvimento nao faz sentido travar o
+// projeto por causa disso: se o .env nao existir, criamos um com
+// uma chave nova.
+if (!existsSync(ARQUIVO_ENV)) {
+  criarEnvDeDesenvolvimento();
 }
+
+// O Node carrega o .env sozinho (recurso nativo, sem dotenv).
+argumentosApi.push(`--env-file=${ARQUIVO_ENV}`);
 
 argumentosApi.push(SERVIDOR_API);
 

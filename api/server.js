@@ -11,11 +11,14 @@
  */
 
 import http from 'node:http';
-import { mkdir } from 'node:fs/promises';
 
-import { config, emProducao } from './lib/config.js';
+import { prepararPasta } from './lib/armazenamento.js';
+import { config } from './lib/config.js';
 import { responderErro, ErroHttp } from './lib/http.js';
 import { criarRoteador } from './lib/roteador.js';
+import { prepararSegredo } from './lib/sessao.js';
+import { registrarRotasDeAutenticacao } from './routes/autenticacao.js';
+import { registrarRotasDeConfiguracao } from './routes/configuracao.js';
 import { registrarRotasDeSaude } from './routes/saude.js';
 
 // ---------------------------------------------------------------
@@ -24,7 +27,9 @@ import { registrarRotasDeSaude } from './routes/saude.js';
 
 const roteador = criarRoteador();
 registrarRotasDeSaude(roteador);
-// (Fase 2 registra aqui as rotas de autenticacao, perfis e dados.)
+registrarRotasDeConfiguracao(roteador);
+registrarRotasDeAutenticacao(roteador);
+// (Fase 4 registra aqui as rotas de lancamentos, metas e patrimonio.)
 
 // ---------------------------------------------------------------
 // Servidor
@@ -63,26 +68,37 @@ servidor.requestTimeout = 30_000;
 // ---------------------------------------------------------------
 
 async function iniciar() {
-  // Garante que a pasta de dados existe antes de qualquer escrita.
-  await mkdir(config.diretorioDados, { recursive: true });
-
-  // Aviso de seguranca: sem chave mestra, os dados ficariam
-  // gravados em texto puro. Em producao isso e erro fatal.
+  /**
+   * Sem chave mestra nao subimos, nem em desenvolvimento.
+   *
+   * A tentacao seria gravar em texto puro quando a chave falta,
+   * "so para facilitar". Mas ai existiriam dois modos de gravacao,
+   * e o dia em que o modo errado rodar em producao ninguem
+   * perceberia — os dados so ficariam abertos no disco. Um caminho
+   * so, sempre criptografado.
+   */
   if (!config.chaveMestra) {
-    const recado =
-      'CHAVE_MESTRA nao configurada — os dados nao poderao ser criptografados em repouso.';
-    if (emProducao) {
-      console.error(`[fatal] ${recado}`);
-      console.error('        Defina CHAVE_MESTRA no arquivo .env. Veja .env.example.');
-      process.exit(1);
-    }
-    console.warn(`[aviso] ${recado} (tudo bem em desenvolvimento)`);
+    console.error('[fatal] CHAVE_MESTRA nao configurada.');
+    console.error('        Os dados financeiros so sao gravados criptografados, entao');
+    console.error('        a API nao sobe sem ela.');
+    console.error('');
+    console.error('        Como resolver: copie .env.example para .env e gere a chave com');
+    console.error('        node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'base64\'))"');
+    process.exit(1);
   }
+
+  // Garante que a pasta de dados existe antes de qualquer escrita.
+  await prepararPasta();
+
+  // Carrega (ou cria, no primeiro boot) a chave que assina os
+  // cookies de sessao.
+  await prepararSegredo();
 
   servidor.listen(config.porta, config.host, () => {
     console.log(`${config.app.nome} API v${config.app.versao} (${config.ambiente})`);
     console.log(`  escutando em http://${config.host}:${config.porta}`);
     console.log(`  dados em     ${config.diretorioDados}`);
+    console.log(`  passkeys em  ${config.passkey.origemEsperada} (rpId: ${config.passkey.rpId})`);
   });
 }
 

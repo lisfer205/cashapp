@@ -414,3 +414,266 @@ h3 {
   color: var(--texto-suave);
   text-align: center;
 }
+
+/* ---------------------------------------------------------------
+   6. Telas de entrada e cadastro
+   --------------------------------------------------------------- */
+
+/* Centraliza vertical e horizontalmente, sem cortar em tela baixa. */
+.tela-central {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 32px 20px;
+  padding-left: max(20px, env(safe-area-inset-left));
+  padding-right: max(20px, env(safe-area-inset-right));
+}
+
+.tela-central__conteudo {
+  width: 100%;
+  max-width: 420px;
+}
+
+.marca-grande {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+  text-align: center;
+}
+
+.marca-grande img {
+  width: 56px;
+  height: 56px;
+}
+
+.marca-grande h1 {
+  font-size: 27px;
+}
+
+.marca-grande p {
+  color: var(--texto-suave);
+  font-size: 15px;
+  max-width: 34ch;
+}
+
+/* --- Formulario --- */
+
+.formulario {
+  display: grid;
+  gap: 18px;
+}
+
+.campo {
+  display: grid;
+  gap: 7px;
+}
+
+.campo__rotulo {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.campo__dica {
+  font-size: 12.5px;
+  color: var(--texto-suave);
+  line-height: 1.45;
+}
+
+.entrada {
+  width: 100%;
+  background: var(--superficie);
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-pequeno);
+  padding: 11px 13px;
+  font-size: 16px; /* 16px evita o zoom automatico do iOS ao focar */
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.entrada:focus {
+  outline: none;
+  border-color: var(--destaque);
+  box-shadow: 0 0 0 3px var(--destaque-fundo);
+}
+
+.entrada:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+select.entrada {
+  cursor: pointer;
+}
+
+/* --- Escolha da cor do perfil --- */
+
+.cores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cores__opcao {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  padding: 0;
+  position: relative;
+  transition: transform 0.12s ease;
+}
+
+.cores__opcao:hover {
+  transform: scale(1.08);
+}
+
+.cores__opcao[aria-pressed='true'] {
+  border-color: var(--texto);
+  box-shadow: 0 0 0 2px var(--fundo) inset;
+}
+
+/* --- Botoes maiores, para dedo em tela de celular --- */
+
+.botao--grande {
+  width: 100%;
+  min-height: 50px;
+  font-size: 16px;
+  padding: 13px 18px;
+}
+
+.botao--fantasma {
+  background: transparent;
+  border-color: transparent;
+}
+
+.botao--fantasma:hover {
+  background: var(--superficie-2);
+}
+
+.botao:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* --- Caixa de aviso / erro --- */
+
+.aviso {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border-radius: var(--raio-pequeno);
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.aviso--erro {
+  background: var(--perigo-fundo);
+  color: var(--perigo);
+}
+
+.aviso--informacao {
+  background: var(--superficie-2);
+  color: var(--texto-suave);
+}
+
+.aviso__icone {
+  flex-shrink: 0;
+  line-height: 1.5;
+}
+
+/* --- Avatar do perfil --- */
+
+.avatar {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #ffffff;
+  font-weight: 650;
+  flex-shrink: 0;
+  /* A cor de fundo vem inline, do proprio perfil. */
+}
+
+.avatar--pequeno {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+
+.avatar--grande {
+  width: 54px;
+  height: 54px;
+  font-size: 21px;
+}
+
+/* --- Lista de dispositivos conectados --- */
+
+.dispositivos {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.dispositivos li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--superficie-2);
+  border-radius: var(--raio-pequeno);
+  padding: 11px 13px;
+  font-size: 14px;
+}
+
+.dispositivos__nome {
+  font-weight: 550;
+}
+
+.dispositivos__detalhe {
+  font-size: 12.5px;
+  color: var(--texto-suave);
+}
+
+/* --- Indicador de carregando --- */
+
+.girando {
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: girar 0.7s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.linha-botoes {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Botao de tema nas telas centralizadas, que nao tem cabecalho. */
+.botao-tema-flutuante {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 10;
+  width: 42px;
+  padding: 0;
+}
+
+code {
+  font-family: var(--fonte-numeros);
+  font-size: 0.9em;
+  background: var(--superficie-2);
+  padding: 2px 5px;
+  border-radius: 5px;
+}

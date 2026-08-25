@@ -25,6 +25,18 @@ const CABECALHOS_SEGURANCA = {
 };
 
 /**
+ * Junta os cookies agendados durante a requisicao.
+ *
+ * lib/sessao.js empilha cookies em res.cookiesPendentes ao longo
+ * do processamento; e aqui, no momento de responder, que eles
+ * viram cabecalhos Set-Cookie de verdade.
+ */
+function cabecalhosDeCookie(res) {
+  const pendentes = res.cookiesPendentes;
+  return pendentes && pendentes.length > 0 ? { 'Set-Cookie': pendentes } : {};
+}
+
+/**
  * Responde com JSON.
  *
  * @param {import('node:http').ServerResponse} res
@@ -37,13 +49,14 @@ export function responderJson(res, status, corpo) {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(texto),
     ...CABECALHOS_SEGURANCA,
+    ...cabecalhosDeCookie(res),
   });
   res.end(texto);
 }
 
 /** Responde 204 (sucesso sem conteudo). */
 export function responderVazio(res) {
-  res.writeHead(204, CABECALHOS_SEGURANCA);
+  res.writeHead(204, { ...CABECALHOS_SEGURANCA, ...cabecalhosDeCookie(res) });
   res.end();
 }
 

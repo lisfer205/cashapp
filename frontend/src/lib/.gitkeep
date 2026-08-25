@@ -1,0 +1,9 @@
+# Logica de negocio em funcoes puras (Fase 3), com testes ao lado.
+#
+# Tudo que envolve dinheiro mora aqui: configuracao versionada,
+# calculo de limites, rateio por perfil, fatura de cartao, metas,
+# patrimonio liquido e agregacao de resumos.
+#
+# Regra: nada de React, nada de fetch, nada de Date.now() escondido
+# dentro das funcoes. Entra dado, sai resultado. E isso que torna
+# possivel testar cada regra de verdade.

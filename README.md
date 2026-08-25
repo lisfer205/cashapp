@@ -1,0 +1,107 @@
+# Cashapp
+
+Controle financeiro familiar **self-hosted**. Roda no seu próprio servidor, sincroniza entre
+celular e computador, e login é por passkey — Face ID ou digital, sem senha.
+
+Sem nuvem de terceiros, sem telemetria, sem analytics, sem CDN externa. Os dados são seus e
+ficam na sua máquina, criptografados em repouso.
+
+---
+
+## Rodando em desenvolvimento
+
+Precisa apenas de **Node.js 22 ou superior**.
+
+```bash
+npm run instalar   # instala as dependências do frontend e da API
+npm run dev        # sobe os dois juntos
+```
+
+Abra **http://localhost:5173**.
+
+Para parar: `Ctrl + C`.
+
+| Comando | O que faz |
+|---|---|
+| `npm run instalar` | instala as dependências das duas partes |
+| `npm run dev` | sobe API + frontend juntos, com recarga automática |
+| `npm run dev:api` | sobe só a API |
+| `npm run dev:web` | sobe só o frontend |
+| `npm test` | roda os testes da lógica de negócio |
+| `npm run build` | gera a versão de produção do frontend |
+
+## Rodando em produção (servidor)
+
+```bash
+cp .env.example .env      # e preencha a CHAVE_MESTRA
+docker compose up -d --build
+```
+
+Abra **http://localhost:8080**. Detalhes em [`docs/SELF_HOSTING.md`](docs/SELF_HOSTING.md).
+
+---
+
+## Estrutura
+
+```
+financas/
+├── api/                  API em Node puro, sem framework
+│   ├── lib/              configuração, HTTP, roteador
+│   ├── routes/           uma rota por assunto
+│   └── Dockerfile
+├── frontend/             React 19 + Vite
+│   └── src/
+│       ├── components/   peças de interface reutilizáveis
+│       ├── pages/        uma tela por arquivo
+│       ├── lib/          lógica de negócio pura + testes
+│       ├── store/        estado global (Zustand)
+│       └── i18n/         textos e formatação pt-BR
+├── web/                  nginx: serve o app e faz proxy de /api
+├── docs/                 self-hosting, backup e mobile
+├── scripts/dev.js        sobe tudo junto no desenvolvimento
+├── data/                 SEUS DADOS (fora do Git, criptografados)
+└── docker-compose.yml
+```
+
+### Decisões de arquitetura
+
+**A API não tem framework.** O roteamento e os utilitários de HTTP cabem em ~200 linhas
+(`api/lib/`). Menos dependência é menos superfície de ataque e menos coisa para atualizar por
+causa de CVE — o que importa quando o que está guardado é dinheiro.
+
+**A API não expõe porta.** Todo acesso passa pelo nginx, na mesma origem. Isso é exigência
+das passkeys, não preciosismo: o navegador recusa autenticação quando o site e a API estão em
+endereços diferentes.
+
+**A lógica de negócio é feita de funções puras.** Tudo que calcula dinheiro vive em
+`frontend/src/lib/`, sem React e sem rede, com teste ao lado. Regra financeira errada é bug
+caro, e função pura é o que dá para testar de verdade.
+
+**Nada é apagado.** Lançamentos e perfis são arquivados, nunca removidos — apagar um perfil
+corromperia todo resumo antigo em que ele aparece.
+
+---
+
+## Andamento
+
+| Fase | Estado |
+|---|---|
+| 0 — Preparação do ambiente | ✅ concluída |
+| 1 — Esqueleto | ✅ concluída |
+| 2 — Backend e login por passkey | ⬜ |
+| 3 — Cálculos e testes | ⬜ |
+| 4 — Telas do aplicativo | ⬜ |
+| 5 — PWA | ⬜ |
+| 6 — APK Android | ⬜ |
+| 7 — Documentação final | ⬜ |
+
+### ⚠️ Pendência conhecida
+
+O `docker compose up` **ainda não foi executado nem uma vez**. Os arquivos
+(`docker-compose.yml`, `api/Dockerfile`, `web/Dockerfile`, `web/nginx.conf`) estão escritos e
+completos, mas foram validados apenas por leitura — a máquina de desenvolvimento não tem
+Docker instalado, por decisão consciente (é um notebook corporativo, e Docker Desktop tem
+restrição de licença em empresa).
+
+**Isso precisa ser testado no servidor de casa antes de considerar o projeto pronto.** Até
+lá, todo o desenvolvimento acontece via `npm run dev`, que não usa Docker.

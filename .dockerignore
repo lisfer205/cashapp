@@ -1,0 +1,29 @@
+# Nunca copiar para dentro da imagem Docker.
+# Alem de deixar a imagem menor, evita vazar segredos e dados.
+
+**/node_modules
+**/dist
+**/coverage
+
+# Dados financeiros e segredos
+data
+.env
+.env.*
+!.env.example
+
+# Controle de versao
+.git
+.gitignore
+.gitattributes
+
+# Projeto Android (Fase 6)
+android
+
+# Documentacao nao precisa ir para dentro do servidor
+docs
+*.md
+!frontend/**/*.md
+
+# Editores
+.vscode
+.idea

@@ -1,0 +1,3 @@
+# Estado global com Zustand (Fase 4).
+# Guarda o perfil logado, os dados carregados do servidor e as
+# preferencias de interface.

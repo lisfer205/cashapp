@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+    <title>Cashapp</title>
+    <meta name="description" content="Controle financeiro familiar, no seu proprio servidor." />
+
+    <!-- Informa ao navegador que o app tem os dois temas, para os
+         controles nativos (barra de rolagem, campos) acompanharem. -->
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f2f5f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e1216" media="(prefers-color-scheme: dark)" />
+
+    <link rel="icon" type="image/svg+xml" href="/icone.svg" />
+
+    <!--
+      Aplica o tema salvo ANTES da primeira pintura da tela.
+      Sem isso, quem usa tema escuro ve um flash branco a cada
+      carregamento. Fica num arquivo separado (e nao inline) para
+      respeitar a politica de seguranca de conteudo do nginx, que
+      bloqueia script inline.
+    -->
+    <script src="/tema-inicial.js"></script>
+  </head>
+
+  <body>
+    <div id="raiz"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

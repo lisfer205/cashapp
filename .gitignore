@@ -1,0 +1,52 @@
+# ---------------------------------------------------------------
+# Cashapp — arquivos que NUNCA devem entrar no repositorio
+# ---------------------------------------------------------------
+
+# Dependencias (reinstalaveis com "npm run instalar")
+node_modules/
+
+# Resultado de build
+dist/
+build/
+*.local
+
+# ---- SEGREDOS E DADOS FINANCEIROS ----
+# O .env guarda a chave que criptografa os dados. Se vazar, os dados vazam.
+.env
+.env.*
+!.env.example
+
+# A pasta ./data guarda todo o dinheiro da familia em JSON.
+# Ela e feita para backup manual (ver docs/BACKUP.md), nunca para o Git.
+data/*
+!data/.gitkeep
+
+# ---- Android (Fase 6) ----
+# O projeto Android e gerado pelo Capacitor, nao precisa ser versionado.
+android/
+# A chave de assinatura do APK: se perder, nao consegue mais atualizar o app.
+# Guarde fora do projeto, em local seguro. Nunca no Git.
+*.keystore
+*.jks
+key.properties
+
+# ---- Testes e ferramentas ----
+coverage/
+.vitest/
+.vite/
+
+# ---- Logs ----
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# ---- Lixo de sistema operacional ----
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+.DS_Store
+
+# ---- Editores ----
+.vscode/*
+!.vscode/extensions.json
+.idea/

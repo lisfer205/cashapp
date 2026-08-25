@@ -1,0 +1,38 @@
+# ---------------------------------------------------------------
+# Normalizacao de fim de linha
+#
+# Windows termina linhas com CRLF, Linux com LF. Como o app roda
+# dentro de containers Linux, arquivos salvos com CRLF quebram la
+# dentro (erro classico: "bash\r: command not found").
+#
+# A regra abaixo garante: LF sempre dentro do repositorio.
+# ---------------------------------------------------------------
+
+* text=auto eol=lf
+
+# ---- Excecoes: estes SO funcionam com CRLF no Windows ----
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# ---- Binarios: o Git nao deve tentar converter nada ----
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.webp  binary
+*.avif  binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.pdf   binary
+*.zip   binary
+*.keystore binary
+*.jks   binary
+*.apk   binary
+*.aab   binary
+
+# ---- Arquivos gerados: nao poluir o diff ----
+package-lock.json -diff

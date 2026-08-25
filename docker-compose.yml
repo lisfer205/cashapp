@@ -1,0 +1,97 @@
+# ===============================================================
+# Cashapp — orquestracao dos containers
+#
+# COMO USAR (no servidor onde o app vai morar):
+#   1. cp .env.example .env   e preencha a CHAVE_MESTRA
+#   2. docker compose up -d --build
+#   3. abra http://localhost:8080
+#
+# Detalhe importante de arquitetura:
+# a API NAO tem porta publicada. Ela so existe dentro da rede
+# interna do Docker. Todo acesso passa pelo nginx, na mesma
+# origem — exigencia das passkeys, que so funcionam quando o
+# site e a API compartilham exatamente o mesmo endereco.
+# ===============================================================
+
+name: cashapp
+
+services:
+  # -------------------------------------------------------------
+  # API — Node puro, guarda os dados em JSON criptografado
+  # -------------------------------------------------------------
+  api:
+    build:
+      context: ./api
+    image: cashapp-api:local
+    container_name: cashapp-api
+    restart: unless-stopped
+
+    environment:
+      NODE_ENV: production
+      API_PORTA: 3000
+      # Dentro do container precisa ser 0.0.0.0, senao o nginx
+      # (que esta em outro container) nao consegue alcancar a API.
+      API_HOST: 0.0.0.0
+      DIRETORIO_DADOS: /app/data
+      TZ: ${TZ:-America/Sao_Paulo}
+      RP_NOME: ${RP_NOME:-Cashapp}
+      RP_ID: ${RP_ID:-localhost}
+      ORIGEM_ESPERADA: ${ORIGEM_ESPERADA:-http://localhost:8080}
+      # Os ":?" abaixo fazem o compose PARAR com erro claro se a
+      # chave nao estiver definida. E proposital: sem chave, os
+      # dados ficariam gravados em texto puro no disco.
+      CHAVE_MESTRA: ${CHAVE_MESTRA:?defina CHAVE_MESTRA no arquivo .env (veja .env.example)}
+
+    volumes:
+      # Aqui moram TODOS os seus dados financeiros.
+      # E esta pasta que voce precisa copiar no backup.
+      - ./data:/app/data
+
+    # "expose" abre a porta apenas para os outros containers.
+    # Diferente de "ports", que abriria para a internet.
+    expose:
+      - "3000"
+
+    networks:
+      - interna
+
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/saude').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    # Endurecimento basico do container
+    security_opt:
+      - no-new-privileges:true
+
+  # -------------------------------------------------------------
+  # WEB — nginx servindo o app e fazendo proxy de /api
+  # -------------------------------------------------------------
+  web:
+    build:
+      # O contexto e a raiz do projeto porque este Dockerfile
+      # precisa enxergar tanto ./frontend quanto ./web
+      context: .
+      dockerfile: web/Dockerfile
+    image: cashapp-web:local
+    container_name: cashapp-web
+    restart: unless-stopped
+
+    ports:
+      - "${PORTA_WEB:-8080}:80"
+
+    depends_on:
+      api:
+        condition: service_healthy
+
+    networks:
+      - interna
+
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  interna:
+    driver: bridge

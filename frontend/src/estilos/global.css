@@ -1,0 +1,416 @@
+/* ===============================================================
+   Cashapp — estilos globais
+
+   Estrutura deste arquivo:
+     1. Reset enxuto
+     2. Tokens do tema claro
+     3. Tokens do tema escuro (sistema + escolha explicita)
+     4. Base do documento
+     5. Componentes basicos reaproveitados nas telas
+
+   Regra de ouro: nenhuma cor literal fora da secao de tokens.
+   Assim trocar de tema (ou a cor de destaque, na Fase 4) e
+   mexer em um lugar so.
+   =============================================================== */
+
+/* ---------------------------------------------------------------
+   1. Reset
+   --------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Quem navega por teclado precisa enxergar onde esta. */
+:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Respeita quem pediu menos animacao no sistema. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------
+   2. Tokens — tema claro (padrao)
+   --------------------------------------------------------------- */
+
+:root {
+  color-scheme: light;
+
+  /* Superficies */
+  --fundo: #f2f5f7;
+  --superficie: #ffffff;
+  --superficie-2: #e9eef2;
+  --borda: #dde5eb;
+  --borda-forte: #c2ced9;
+
+  /* Texto */
+  --texto: #101820;
+  --texto-suave: #5a6b7a;
+
+  /* Cor de destaque (verde dinheiro) */
+  --destaque: #0d7a56;
+  --destaque-forte: #0a6246;
+  --destaque-fundo: #e2f3ec;
+  --destaque-texto: #ffffff;
+
+  /* Cores semanticas — usadas nas barras de limite e alertas */
+  --sucesso: #0d7a56;
+  --sucesso-fundo: #e2f3ec;
+  --alerta: #8f5e00;
+  --alerta-fundo: #fdf1d8;
+  --perigo: #b3261e;
+  --perigo-fundo: #fde8e6;
+
+  /* Elevacao */
+  --sombra: 0 1px 2px rgba(16, 24, 32, 0.05), 0 8px 24px -12px rgba(16, 24, 32, 0.18);
+
+  /* Forma */
+  --raio: 14px;
+  --raio-pequeno: 9px;
+  --raio-pilula: 999px;
+
+  /* Tipografia — fontes do proprio sistema, nenhuma CDN externa */
+  --fonte: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fonte-numeros: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+
+  /* Espacamento */
+  --gap: 16px;
+  --largura-maxima: 720px;
+}
+
+/* ---------------------------------------------------------------
+   3. Tokens — tema escuro
+
+   Precisa aparecer duas vezes:
+     a) quando o sistema pede escuro e o usuario nao escolheu nada
+     b) quando o usuario escolheu escuro explicitamente
+   --------------------------------------------------------------- */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    color-scheme: dark;
+
+    --fundo: #0e1216;
+    --superficie: #161d24;
+    --superficie-2: #1f2831;
+    --borda: #29333d;
+    --borda-forte: #3d4a56;
+
+    --texto: #e7eef4;
+    --texto-suave: #99a7b4;
+
+    --destaque: #3ddc97;
+    --destaque-forte: #63e6ae;
+    --destaque-fundo: #10312a;
+    --destaque-texto: #05231a;
+
+    --sucesso: #3ddc97;
+    --sucesso-fundo: #10312a;
+    --alerta: #f0b429;
+    --alerta-fundo: #362a10;
+    --perigo: #ff7a72;
+    --perigo-fundo: #3a1c1a;
+
+    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  }
+}
+
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+
+  --fundo: #0e1216;
+  --superficie: #161d24;
+  --superficie-2: #1f2831;
+  --borda: #29333d;
+  --borda-forte: #3d4a56;
+
+  --texto: #e7eef4;
+  --texto-suave: #99a7b4;
+
+  --destaque: #3ddc97;
+  --destaque-forte: #63e6ae;
+  --destaque-fundo: #10312a;
+  --destaque-texto: #05231a;
+
+  --sucesso: #3ddc97;
+  --sucesso-fundo: #10312a;
+  --alerta: #f0b429;
+  --alerta-fundo: #362a10;
+  --perigo: #ff7a72;
+  --perigo-fundo: #3a1c1a;
+
+  --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------------------------------------------------------------
+   4. Base do documento
+   --------------------------------------------------------------- */
+
+body {
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--fonte);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+}
+
+/* Valores em dinheiro alinham melhor com numeros de largura fixa. */
+.numero {
+  font-family: var(--fonte-numeros);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------
+   5. Componentes basicos
+   --------------------------------------------------------------- */
+
+.pagina {
+  max-width: var(--largura-maxima);
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+  /* Respeita o entalhe e a barra de gestos no celular. */
+  padding-left: max(20px, env(safe-area-inset-left));
+  padding-right: max(20px, env(safe-area-inset-right));
+}
+
+.cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+.cabecalho__marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  min-width: 0;
+}
+
+.cabecalho__icone {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.cabecalho__nome {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.cartao {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  padding: 22px;
+}
+
+.cartao + .cartao {
+  margin-top: var(--gap);
+}
+
+.cartao__titulo {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+  margin-bottom: 14px;
+}
+
+.texto-suave {
+  color: var(--texto-suave);
+}
+
+/* --- Botoes --- */
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  color: var(--texto);
+  border-radius: var(--raio-pequeno);
+  padding: 9px 14px;
+  font-size: 14px;
+  font-weight: 550;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  /* Area de toque confortavel no celular. */
+  min-height: 40px;
+}
+
+.botao:hover {
+  background: var(--superficie-2);
+  border-color: var(--borda-forte);
+}
+
+.botao--destaque {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: var(--destaque-texto);
+}
+
+.botao--destaque:hover {
+  background: var(--destaque-forte);
+  border-color: var(--destaque-forte);
+}
+
+/* --- Selo de estado (bolinha + texto) --- */
+
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 10px;
+  border-radius: var(--raio-pilula);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.selo__ponto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.selo--ok {
+  background: var(--sucesso-fundo);
+  color: var(--sucesso);
+}
+
+.selo--carregando {
+  background: var(--superficie-2);
+  color: var(--texto-suave);
+}
+
+.selo--erro {
+  background: var(--perigo-fundo);
+  color: var(--perigo);
+}
+
+/* --- Lista de pares rotulo/valor --- */
+
+.detalhes {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 20px;
+  font-size: 14px;
+  margin-top: 16px;
+}
+
+.detalhes dt {
+  color: var(--texto-suave);
+}
+
+.detalhes dd {
+  margin: 0;
+  text-align: right;
+  font-family: var(--fonte-numeros);
+  font-size: 13px;
+  word-break: break-word;
+}
+
+/* --- Lista de proximos passos --- */
+
+.etapas {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.etapas li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.etapas__marca {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.etapas__marca--feito {
+  background: var(--sucesso-fundo);
+  color: var(--sucesso);
+}
+
+.etapas__marca--proximo {
+  background: var(--superficie-2);
+  color: var(--texto-suave);
+}
+
+.rodape {
+  margin-top: 32px;
+  font-size: 13px;
+  color: var(--texto-suave);
+  text-align: center;
+}

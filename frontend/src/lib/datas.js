@@ -186,6 +186,37 @@ export function diferencaEmMeses(a, b) {
   return (fim.ano - inicio.ano) * 12 + (fim.mes - inicio.mes);
 }
 
+/**
+ * Quantos anos separam duas datas, com casas decimais.
+ *
+ * Conta em meses de calendario, e nao em "dias divididos por
+ * 365,25". A diferenca importa na projecao de patrimonio: com
+ * media de dias, um carro comprado em 25/08/2025 nao teria
+ * perdido exatamente 10% em 25/08/2026, e sim 9,993% — porque o
+ * ano teve 365 dias e a conta esperava 365,25.
+ *
+ * Ninguem entende um numero desses. Aqui, aniversario de compra
+ * da exatamente um ano.
+ */
+export function anosEntre(inicio, fim) {
+  if (fim < inicio) return -anosEntre(fim, inicio);
+
+  let meses = diferencaEmMeses(inicio, fim);
+
+  // O mes so conta como completo depois de passar o dia.
+  if (partesDe(fim).dia < partesDe(inicio).dia) meses -= 1;
+  if (meses < 0) meses = 0;
+
+  // A sobra vira fracao do mes em andamento.
+  const marco = adicionarMeses(inicio, meses);
+  const proximoMarco = adicionarMeses(inicio, meses + 1);
+  const diasDoTrecho = diferencaEmDias(marco, proximoMarco);
+  const diasDecorridos = diferencaEmDias(marco, fim);
+  const fracao = diasDoTrecho > 0 ? diasDecorridos / diasDoTrecho : 0;
+
+  return (meses + fracao) / 12;
+}
+
 // ---------------------------------------------------------------
 // Recortes de calendario
 // ---------------------------------------------------------------

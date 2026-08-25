@@ -88,12 +88,32 @@ corromperia todo resumo antigo em que ele aparece.
 |---|---|
 | 0 — Preparação do ambiente | ✅ concluída |
 | 1 — Esqueleto | ✅ concluída |
-| 2 — Backend e login por passkey | ⬜ |
-| 3 — Cálculos e testes | ⬜ |
+| 2 — Backend e login por passkey | ✅ concluída |
+| 3 — Cálculos e testes | ✅ concluída — 335 testes |
 | 4 — Telas do aplicativo | ⬜ |
 | 5 — PWA | ⬜ |
 | 6 — APK Android | ⬜ |
 | 7 — Documentação final | ⬜ |
+
+### Convenções que valem para todo o código de cálculo
+
+Estas três regras estão em `frontend/src/lib/` e existem para evitar classes
+inteiras de bug. Vale conhecê-las antes de mexer em qualquer conta.
+
+**Dinheiro é sempre inteiro, em centavos.** `R$ 1.234,56` é `123456`. Decimal em
+computador não é exato (`0.1 + 0.2` dá `0.30000000000000004`), e num app de
+finanças isso vira centavo somindo. Arredondamento acontece só onde mandamos, em
+`dinheiro.js`.
+
+**Data é sempre texto `"AAAA-MM-DD"`.** Sem hora, sem fuso, sem `Date` circulando.
+`new Date('2026-08-25')` no horário de Brasília vira 24/08 às 21h — e um gasto do
+último dia do mês cairia no resumo do mês errado. Como bônus, comparar as datas
+como texto dá a mesma ordem do calendário.
+
+**Configuração nunca é sobrescrita.** Toda mudança de regra cria uma versão nova
+com data de vigência, e todo cálculo pergunta "o que valia *naquela* data?" via
+`configVigenteEm()`. Sem isso, mudar os percentuais hoje reescreveria o resumo do
+mês passado.
 
 ### ⚠️ Pendência conhecida
 

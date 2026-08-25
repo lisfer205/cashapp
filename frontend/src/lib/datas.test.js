@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adicionarDias,
   adicionarMeses,
+  anosEntre,
   competenciaDe,
   comparar,
   diaDaSemana,
@@ -129,6 +130,45 @@ describe('comparacao', () => {
   it('conta meses entre datas', () => {
     expect(diferencaEmMeses('2026-01-15', '2026-08-01')).toBe(7);
     expect(diferencaEmMeses('2026-12-01', '2027-02-01')).toBe(2);
+  });
+});
+
+describe('anos entre datas (projeção de patrimônio)', () => {
+  it('o aniversário da data dá exatamente um ano', () => {
+    // Se isso não for exato, um carro comprado em 25/08/2025 não
+    // teria perdido 10% em 25/08/2026, e sim 9,993%.
+    expect(anosEntre('2025-08-25', '2026-08-25')).toBe(1);
+    expect(anosEntre('2025-08-25', '2027-08-25')).toBe(2);
+  });
+
+  it('vale mesmo atravessando ano bissexto', () => {
+    expect(anosEntre('2023-08-25', '2024-08-25')).toBe(1);
+    expect(anosEntre('2024-02-29', '2025-02-28')).toBe(1);
+  });
+
+  it('meio ano dá 0,5', () => {
+    expect(anosEntre('2026-01-15', '2026-07-15')).toBe(0.5);
+  });
+
+  it('conta fração dentro do mês', () => {
+    const meio = anosEntre('2026-01-01', '2026-01-16');
+    expect(meio).toBeGreaterThan(0);
+    expect(meio).toBeLessThan(1 / 12);
+  });
+
+  it('a mesma data dá zero', () => {
+    expect(anosEntre('2026-08-25', '2026-08-25')).toBe(0);
+  });
+
+  it('data invertida dá valor negativo', () => {
+    expect(anosEntre('2026-08-25', '2025-08-25')).toBe(-1);
+  });
+
+  it('não conta o mês antes de chegar o dia', () => {
+    // De 31/01 a 28/02 é um mês completo (fevereiro acabou);
+    // de 15/01 a 14/02 ainda não é.
+    expect(anosEntre('2026-01-31', '2026-02-28')).toBeCloseTo(1 / 12, 10);
+    expect(anosEntre('2026-01-15', '2026-02-14')).toBeLessThan(1 / 12);
   });
 });
 

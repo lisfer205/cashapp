@@ -14,7 +14,9 @@
     "dev:api": "node --watch api/server.js",
     "dev:web": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
-    "test": "npm --prefix frontend run test",
+    "test": "npm --prefix frontend run test && node api/testes/integracao.mjs",
+    "test:calculos": "npm --prefix frontend run test",
+    "test:api": "node api/testes/integracao.mjs",
     "test:watch": "npm --prefix frontend run test:watch"
   }
 }

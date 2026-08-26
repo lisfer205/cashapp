@@ -125,6 +125,134 @@ export function codigoMoeda(valor, padrao = 'BRL') {
   return valor.toUpperCase();
 }
 
+/**
+ * Numero inteiro dentro de uma faixa.
+ *
+ * Todo valor em dinheiro passa por aqui: eles trafegam em
+ * centavos inteiros, e um decimal chegando do navegador e sinal
+ * de que alguem esta mandando reais por engano.
+ */
+export function inteiro(valor, campo, opcoes = {}) {
+  const { min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER, obrigatorio = true, padrao } = opcoes;
+
+  if (valor === undefined || valor === null || valor === '') {
+    if (padrao !== undefined) return padrao;
+    if (obrigatorio) throw new ErroHttp(400, `Informe ${campo}.`, 'campo_obrigatorio');
+    return null;
+  }
+
+  if (typeof valor !== 'number' || !Number.isInteger(valor)) {
+    throw new ErroHttp(400, `${maiuscula(campo)} precisa ser um número inteiro.`, 'tipo_invalido');
+  }
+  if (valor < min) {
+    throw new ErroHttp(400, `${maiuscula(campo)} não pode ser menor que ${min}.`, 'fora_da_faixa');
+  }
+  if (valor > max) {
+    throw new ErroHttp(400, `${maiuscula(campo)} não pode ser maior que ${max}.`, 'fora_da_faixa');
+  }
+
+  return valor;
+}
+
+/** Numero com casas decimais (usado so em percentuais e taxas). */
+export function numero(valor, campo, opcoes = {}) {
+  const { min = -1e12, max = 1e12, obrigatorio = true, padrao } = opcoes;
+
+  if (valor === undefined || valor === null || valor === '') {
+    if (padrao !== undefined) return padrao;
+    if (obrigatorio) throw new ErroHttp(400, `Informe ${campo}.`, 'campo_obrigatorio');
+    return null;
+  }
+
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) {
+    throw new ErroHttp(400, `${maiuscula(campo)} precisa ser um número.`, 'tipo_invalido');
+  }
+  if (valor < min || valor > max) {
+    throw new ErroHttp(400, `${maiuscula(campo)} está fora da faixa permitida.`, 'fora_da_faixa');
+  }
+
+  return valor;
+}
+
+/**
+ * Data no formato AAAA-MM-DD.
+ *
+ * Confere que a data existe de verdade: 31 de fevereiro tem o
+ * formato certo e mesmo assim nao e uma data.
+ */
+export function dataIso(valor, campo, opcoes = {}) {
+  const { obrigatorio = true, padrao } = opcoes;
+
+  if (valor === undefined || valor === null || valor === '') {
+    if (padrao !== undefined) return padrao;
+    if (obrigatorio) throw new ErroHttp(400, `Informe ${campo}.`, 'campo_obrigatorio');
+    return null;
+  }
+
+  if (typeof valor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+    throw new ErroHttp(
+      400,
+      `${maiuscula(campo)} precisa estar no formato AAAA-MM-DD.`,
+      'data_invalida',
+    );
+  }
+
+  const [ano, mes, dia] = valor.split('-').map(Number);
+  const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+
+  if (ano < 1900 || ano > 2200 || mes < 1 || mes > 12 || dia < 1 || dia > ultimoDia) {
+    throw new ErroHttp(400, `${maiuscula(campo)} não é uma data que existe.`, 'data_invalida');
+  }
+
+  return valor;
+}
+
+/** Verdadeiro ou falso, com padrao. */
+export function booleano(valor, padrao = false) {
+  if (valor === undefined || valor === null) return padrao;
+  return valor === true;
+}
+
+/**
+ * Identificador que precisa existir numa lista.
+ *
+ * E o que impede o navegador de mandar um lancamento apontando
+ * para uma categoria de outro grupo — ou para uma que nao existe.
+ */
+export function referencia(valor, campo, idsValidos, opcoes = {}) {
+  const { obrigatorio = true } = opcoes;
+
+  if (valor === undefined || valor === null || valor === '') {
+    if (obrigatorio) throw new ErroHttp(400, `Informe ${campo}.`, 'campo_obrigatorio');
+    return null;
+  }
+
+  if (typeof valor !== 'string' || !idsValidos.includes(valor)) {
+    throw new ErroHttp(400, `${maiuscula(campo)} não foi encontrado.`, 'referencia_invalida');
+  }
+
+  return valor;
+}
+
+/** Lista, com limite de tamanho para nao aceitar payload gigante. */
+export function lista(valor, campo, opcoes = {}) {
+  const { max = 500, obrigatorio = false } = opcoes;
+
+  if (valor === undefined || valor === null) {
+    if (obrigatorio) throw new ErroHttp(400, `Informe ${campo}.`, 'campo_obrigatorio');
+    return [];
+  }
+
+  if (!Array.isArray(valor)) {
+    throw new ErroHttp(400, `${maiuscula(campo)} precisa ser uma lista.`, 'tipo_invalido');
+  }
+  if (valor.length > max) {
+    throw new ErroHttp(400, `${maiuscula(campo)} tem itens demais (máximo ${max}).`, 'lista_grande');
+  }
+
+  return valor;
+}
+
 /** Deixa a primeira letra maiuscula, para a mensagem de erro ficar apresentavel. */
 function maiuscula(texto) {
   return texto.charAt(0).toUpperCase() + texto.slice(1);

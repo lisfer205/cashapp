@@ -1,0 +1,184 @@
+/**
+ * ===============================================================
+ * Rotas de colecao
+ *
+ * Lancamentos, categorias, metas, patrimonio e emprestimos tem a
+ * mesma forma: criar, editar, arquivar. Em vez de cinco arquivos
+ * quase iguais (e cinco chances de esquecer uma verificacao de
+ * permissao num deles), existe esta fabrica.
+ *
+ * O que ela garante para TODAS as colecoes, sem excecao:
+ *
+ *   - so entra quem tem sessao valida
+ *   - so mexe nos dados do proprio grupo
+ *   - o corpo da requisicao passa por um validador antes de
+ *     encostar no arquivo
+ *   - nada e apagado: DELETE arquiva
+ *   - id, datas e autoria sao definidos pelo servidor, nunca
+ *     aceitos do navegador
+ * ===============================================================
+ */
+
+import { randomUUID } from 'node:crypto';
+
+import { atualizarEstado, lerEstado, perfisDoGrupo } from './bd.js';
+import { ErroHttp, lerCorpoJson, responderJson } from './http.js';
+import { exigirAdmin, exigirSessao } from './sessao.js';
+
+/**
+ * Monta o contexto usado pelos validadores.
+ *
+ * @param {import('node:http').IncomingMessage} req
+ * @param {{admin?: boolean}} [opcoes]
+ */
+export async function contextoDoGrupo(req, { admin = false } = {}) {
+  const sessao = admin ? await exigirAdmin(req) : await exigirSessao(req);
+  const estado = await lerEstado(sessao.grupo.id);
+
+  // Perfis inativos continuam valendo como referencia: um
+  // lancamento antigo aponta para quem ja saiu do grupo, e isso
+  // precisa continuar funcionando.
+  const perfis = perfisDoGrupo(sessao.banco, sessao.grupo.id, { incluirInativos: true });
+
+  return {
+    sessao,
+    estado,
+    perfis,
+    perfisIds: perfis.map((p) => p.id),
+    metasIds: (estado.metas ?? []).map((m) => m.id),
+  };
+}
+
+/** Acha um item da colecao ou devolve 404. */
+function acharOuFalhar(colecao, id, nomeAmigavel) {
+  const item = (colecao ?? []).find((i) => i.id === id);
+  if (!item) {
+    throw new ErroHttp(404, `${nomeAmigavel} não foi encontrado.`, 'nao_encontrado');
+  }
+  return item;
+}
+
+/**
+ * Registra criar / editar / arquivar para uma colecao.
+ *
+ * @param {object} roteador
+ * @param {{
+ *   caminho: string,
+ *   chave: string,
+ *   nomeAmigavel: string,
+ *   validar: (bruto: object, contexto: object) => object,
+ *   somenteAdmin?: boolean,
+ *   apenasProprioPerfil?: boolean,
+ *   aoCriar?: (item: object, contexto: object) => void,
+ *   camposIniciais?: (contexto: object) => object
+ * }} opcoes
+ */
+export function registrarColecao(roteador, opcoes) {
+  const {
+    caminho,
+    chave,
+    nomeAmigavel,
+    validar,
+    somenteAdmin = false,
+    apenasProprioPerfil = false,
+    camposIniciais,
+  } = opcoes;
+
+  /**
+   * Membro so mexe nos proprios lancamentos.
+   *
+   * Sem isso, qualquer pessoa do grupo poderia registrar gastos
+   * em nome de outra — e o limite individual perderia o sentido.
+   */
+  function conferirDono(item, sessao) {
+    if (!apenasProprioPerfil) return;
+    if (sessao.perfil.papel === 'admin') return;
+    if (item.perfil_id === sessao.perfil.id) return;
+
+    throw new ErroHttp(
+      403,
+      `Você só pode mexer nos seus próprios registros.`,
+      'sem_permissao',
+    );
+  }
+
+  // ---- Criar ----
+  roteador.post(caminho, async (req, res) => {
+    const contexto = await contextoDoGrupo(req, { admin: somenteAdmin });
+    const dados = validar(await lerCorpoJson(req), contexto);
+
+    conferirDono(dados, contexto.sessao);
+
+    const agora = new Date().toISOString();
+    const item = {
+      id: randomUUID(),
+      grupo_id: contexto.sessao.grupo.id,
+      ...(camposIniciais ? camposIniciais(contexto) : {}),
+      ...dados,
+      arquivado: false,
+      criado_em: agora,
+      atualizado_em: agora,
+      criado_por_perfil_id: contexto.sessao.perfil.id,
+    };
+
+    await atualizarEstado(contexto.sessao.grupo.id, (estado) => {
+      if (!estado[chave]) estado[chave] = [];
+      estado[chave].push(item);
+    });
+
+    responderJson(res, 201, { item });
+  });
+
+  // ---- Editar ----
+  roteador.patch(`${caminho}/:id`, async (req, res, { parametros }) => {
+    const contexto = await contextoDoGrupo(req, { admin: somenteAdmin });
+    const existente = acharOuFalhar(contexto.estado[chave], parametros.id, nomeAmigavel);
+
+    conferirDono(existente, contexto.sessao);
+
+    const dados = validar(await lerCorpoJson(req), contexto);
+    conferirDono(dados, contexto.sessao);
+
+    let atualizado;
+
+    await atualizarEstado(contexto.sessao.grupo.id, (estado) => {
+      const item = acharOuFalhar(estado[chave], existente.id, nomeAmigavel);
+
+      // Os campos de controle nao vem do navegador: id, autoria e
+      // data de criacao sao do servidor.
+      Object.assign(item, dados, { atualizado_em: new Date().toISOString() });
+      atualizado = item;
+    });
+
+    responderJson(res, 200, { item: atualizado });
+  });
+
+  // ---- Arquivar ----
+  roteador.delete(`${caminho}/:id`, async (req, res, { parametros }) => {
+    const contexto = await contextoDoGrupo(req, { admin: somenteAdmin });
+    const existente = acharOuFalhar(contexto.estado[chave], parametros.id, nomeAmigavel);
+
+    conferirDono(existente, contexto.sessao);
+
+    let arquivado;
+
+    await atualizarEstado(contexto.sessao.grupo.id, (estado) => {
+      const item = acharOuFalhar(estado[chave], existente.id, nomeAmigavel);
+
+      /**
+       * Arquivar em vez de apagar.
+       *
+       * Apagar um lancamento de marco mudaria o resumo de marco,
+       * que voce ja leu e ja usou para tomar decisao. O historico
+       * precisa continuar batendo com o que foi mostrado na epoca.
+       */
+      item.arquivado = true;
+      item.arquivado_em = new Date().toISOString();
+      arquivado = item;
+    });
+
+    responderJson(res, 200, { item: arquivado });
+  });
+}
+
+export { acharOuFalhar };

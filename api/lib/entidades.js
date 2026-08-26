@@ -1,0 +1,458 @@
+/**
+ * ===============================================================
+ * Validacao das entidades
+ *
+ * Uma funcao por tipo de registro. Cada uma recebe o que o
+ * navegador mandou e devolve um objeto limpo, com apenas os
+ * campos previstos — nada de espalhar no banco o que veio no
+ * corpo da requisicao.
+ *
+ * Sim, o frontend ja valida tudo isto. E daqui a pouco vai
+ * existir um APK, e depois talvez um script de importacao. O
+ * backend e o unico ponto por onde tudo passa obrigatoriamente.
+ * ===============================================================
+ */
+
+import { ErroHttp } from './http.js';
+import {
+  booleano,
+  codigoMoeda,
+  corHex,
+  corpoObjeto,
+  dataIso,
+  inteiro,
+  lista,
+  numero,
+  opcao,
+  referencia,
+  texto,
+} from './validacao.js';
+
+/** Teto de seguranca: R$ 1 bilhao, em centavos. */
+const VALOR_MAXIMO = 100_000_000_000;
+
+export const TIPOS_DE_PAGAMENTO = [
+  'cartao_credito',
+  'cartao_debito',
+  'pix',
+  'dinheiro',
+  'vale_refeicao',
+  'vale_alimentacao',
+];
+
+export const BANDEIRAS = ['visa', 'mastercard', 'elo', 'amex', 'hipercard', 'outro'];
+export const NATUREZAS = ['essencial', 'desejo', 'investimento'];
+export const TIPOS_DE_META = ['sonho', 'reserva_emergencia', 'despesa_anual'];
+export const DIRECOES_DE_EMPRESTIMO = ['emprestei', 'peguei_emprestado'];
+export const REGRAS_DE_ORCAMENTO = ['50-30-20', '50-15-35', 'personalizada'];
+export const MODOS_DE_DIVISAO = ['percentual_fixo', 'proporcional_renda'];
+
+export const TIPOS_DE_PATRIMONIO = [
+  'poupanca',
+  'cdb',
+  'tesouro_direto',
+  'acoes',
+  'fiis',
+  'fundos',
+  'criptomoedas',
+  'previdencia',
+  'imovel',
+  'veiculo',
+  'eletronicos',
+  'joias',
+  'outros_bens',
+];
+
+/** Ids das colecoes do estado, para validar referencias. */
+function idsDe(colecao) {
+  return (colecao ?? []).map((item) => item.id);
+}
+
+// ---------------------------------------------------------------
+// Lancamento
+// ---------------------------------------------------------------
+
+export function validarLancamento(bruto, { estado, perfisIds }) {
+  const dados = corpoObjeto(bruto);
+
+  const parcelas = dados.parcelas
+    ? (() => {
+        const p = corpoObjeto(dados.parcelas);
+        return {
+          total: inteiro(p.total, 'o total de parcelas', { min: 1, max: 99 }),
+          numero: inteiro(p.numero, 'o número da parcela', { min: 1, max: 99 }),
+          id_grupo_parcelamento: texto(p.id_grupo_parcelamento, 'o grupo do parcelamento', {
+            max: 64,
+          }),
+        };
+      })()
+    : null;
+
+  if (parcelas && parcelas.numero > parcelas.total) {
+    throw new ErroHttp(
+      400,
+      'O número da parcela não pode ser maior que o total.',
+      'parcela_invalida',
+    );
+  }
+
+  const recorrente = dados.recorrente
+    ? (() => {
+        const r = corpoObjeto(dados.recorrente);
+        return {
+          frequencia: opcao(r.frequencia, 'a frequência', ['mensal', 'semanal', 'anual']),
+          ate: dataIso(r.ate, 'a data final da recorrência', { obrigatorio: false }),
+        };
+      })()
+    : null;
+
+  return {
+    tipo: opcao(dados.tipo, 'o tipo do lançamento', ['despesa', 'receita']),
+    // Valor sempre positivo: o sinal fica no campo "tipo".
+    valor: inteiro(dados.valor, 'o valor', { min: 1, max: VALOR_MAXIMO }),
+    data: dataIso(dados.data, 'a data'),
+    descricao: texto(dados.descricao, 'a descrição', { min: 1, max: 120 }),
+    perfil_id: referencia(dados.perfil_id, 'o perfil', perfisIds),
+    categoria_id: referencia(dados.categoria_id, 'a categoria', idsDe(estado.categorias), {
+      obrigatorio: false,
+    }),
+    forma_pagamento_id: referencia(
+      dados.forma_pagamento_id,
+      'a forma de pagamento',
+      idsDe(estado.formas_pagamento),
+      { obrigatorio: false },
+    ),
+    compartilhado: booleano(dados.compartilhado, false),
+    parcelas,
+    recorrente,
+    observacao: texto(dados.observacao, 'a observação', { max: 500, obrigatorio: false }),
+  };
+}
+
+// ---------------------------------------------------------------
+// Categoria
+// ---------------------------------------------------------------
+
+export function validarCategoria(bruto) {
+  const dados = corpoObjeto(bruto);
+
+  return {
+    nome: texto(dados.nome, 'o nome da categoria', { min: 1, max: 40 }),
+    icone: texto(dados.icone, 'o ícone', { max: 8, obrigatorio: false }) ?? '📌',
+    cor: corHex(dados.cor, 'a cor', '#7b8794'),
+    natureza: opcao(dados.natureza, 'a natureza', NATUREZAS, 'desejo'),
+    ordem: inteiro(dados.ordem, 'a ordem', { min: 0, max: 999, padrao: 999 }),
+  };
+}
+
+// ---------------------------------------------------------------
+// Forma de pagamento
+// ---------------------------------------------------------------
+
+export function validarFormaPagamento(bruto, { estado, perfisIds }) {
+  const dados = corpoObjeto(bruto);
+  const tipo = opcao(dados.tipo, 'o tipo', TIPOS_DE_PAGAMENTO);
+
+  const comum = {
+    tipo,
+    nome: texto(dados.nome, 'o nome', { min: 1, max: 40 }),
+    perfil_dono_id: referencia(dados.perfil_dono_id, 'o dono', perfisIds, { obrigatorio: false }),
+    ativo: booleano(dados.ativo, true),
+  };
+
+  if (tipo === 'cartao_credito') {
+    const diaFechamento = inteiro(dados.dia_fechamento, 'o dia de fechamento', { min: 1, max: 31 });
+    const diaVencimento = inteiro(dados.dia_vencimento, 'o dia de vencimento', { min: 1, max: 31 });
+
+    // Cartao adicional aponta para outro cartao do mesmo grupo, e
+    // nunca para si mesmo (o que criaria um ciclo).
+    const cartoesExistentes = idsDe(
+      (estado.formas_pagamento ?? []).filter(
+        (f) => f.tipo === 'cartao_credito' && !f.cartao_adicional_de,
+      ),
+    );
+
+    return {
+      ...comum,
+      banco: texto(dados.banco, 'o banco', { max: 40, obrigatorio: false }),
+      bandeira: opcao(dados.bandeira, 'a bandeira', BANDEIRAS, 'outro'),
+      ultimos_digitos: (() => {
+        const digitos = texto(dados.ultimos_digitos, 'os últimos dígitos', {
+          max: 4,
+          obrigatorio: false,
+        });
+        if (digitos && !/^\d{4}$/.test(digitos)) {
+          throw new ErroHttp(400, 'Os últimos dígitos precisam ser 4 números.', 'digitos_invalidos');
+        }
+        return digitos;
+      })(),
+      dia_fechamento: diaFechamento,
+      dia_vencimento: diaVencimento,
+      limite_total: inteiro(dados.limite_total, 'o limite do cartão', {
+        min: 0,
+        max: VALOR_MAXIMO,
+        padrao: 0,
+      }),
+      cartao_virtual: booleano(dados.cartao_virtual, false),
+      cartao_adicional_de: referencia(
+        dados.cartao_adicional_de,
+        'o cartão titular',
+        cartoesExistentes,
+        { obrigatorio: false },
+      ),
+    };
+  }
+
+  if (tipo === 'pix') {
+    return {
+      ...comum,
+      banco: texto(dados.banco, 'o banco', { max: 40, obrigatorio: false }),
+      chave: texto(dados.chave, 'a chave PIX', { max: 80, obrigatorio: false }),
+      tipo_chave: opcao(
+        dados.tipo_chave,
+        'o tipo da chave',
+        ['cpf', 'cnpj', 'email', 'telefone', 'aleatoria'],
+        'aleatoria',
+      ),
+    };
+  }
+
+  return comum;
+}
+
+// ---------------------------------------------------------------
+// Meta
+// ---------------------------------------------------------------
+
+export function validarMeta(bruto, { perfisIds }) {
+  const dados = corpoObjeto(bruto);
+
+  const participantes =
+    dados.perfis_participantes === 'todos'
+      ? 'todos'
+      : lista(dados.perfis_participantes, 'os participantes', { max: 50 }).map((id) =>
+          referencia(id, 'um participante', perfisIds),
+        );
+
+  return {
+    nome: texto(dados.nome, 'o nome da meta', { min: 1, max: 60 }),
+    icone: texto(dados.icone, 'o ícone', { max: 8, obrigatorio: false }) ?? '⭐',
+    tipo: opcao(dados.tipo, 'o tipo da meta', TIPOS_DE_META, 'sonho'),
+    valor_alvo: inteiro(dados.valor_alvo, 'o valor da meta', { min: 1, max: VALOR_MAXIMO }),
+    valor_acumulado: inteiro(dados.valor_acumulado, 'o valor já guardado', {
+      min: 0,
+      max: VALOR_MAXIMO,
+      padrao: 0,
+    }),
+    prazo_desejado: dataIso(dados.prazo_desejado, 'o prazo desejado', { obrigatorio: false }),
+    perfis_participantes: participantes,
+    concluida: booleano(dados.concluida, false),
+    observacao: texto(dados.observacao, 'a observação', { max: 500, obrigatorio: false }),
+  };
+}
+
+/** Um aporte a uma meta. */
+export function validarAporte(bruto, { perfisIds }) {
+  const dados = corpoObjeto(bruto);
+
+  return {
+    data: dataIso(dados.data, 'a data do aporte'),
+    valor: inteiro(dados.valor, 'o valor do aporte', { min: 1, max: VALOR_MAXIMO }),
+    perfil_id: referencia(dados.perfil_id, 'o perfil', perfisIds),
+  };
+}
+
+// ---------------------------------------------------------------
+// Patrimonio
+// ---------------------------------------------------------------
+
+export function validarPatrimonio(bruto, { perfisIds }) {
+  const dados = corpoObjeto(bruto);
+
+  // "compartilhado" e um dono valido, alem dos perfis de verdade.
+  const donos = [...perfisIds, 'compartilhado'];
+
+  return {
+    nome: texto(dados.nome, 'o nome do bem', { min: 1, max: 60 }),
+    tipo: opcao(dados.tipo, 'o tipo', TIPOS_DE_PATRIMONIO),
+    perfil_id: referencia(dados.perfil_id, 'o dono', donos, { obrigatorio: false }) ?? 'compartilhado',
+    valor_atual: inteiro(dados.valor_atual, 'o valor atual', { min: 0, max: VALOR_MAXIMO }),
+    data_aquisicao: dataIso(dados.data_aquisicao, 'a data de aquisição', { obrigatorio: false }),
+    valor_aquisicao: inteiro(dados.valor_aquisicao, 'o valor de aquisição', {
+      min: 0,
+      max: VALOR_MAXIMO,
+      obrigatorio: false,
+    }),
+    // Percentual ao ano: negativo deprecia (carro), positivo
+    // valoriza (imovel). Limitado para nao gerar projecao absurda.
+    taxa_variacao_anual: numero(dados.taxa_variacao_anual, 'a variação anual', {
+      min: -100,
+      max: 100,
+      obrigatorio: false,
+    }),
+    observacao: texto(dados.observacao, 'a observação', { max: 500, obrigatorio: false }),
+  };
+}
+
+/** Uma nova avaliacao de valor. */
+export function validarAvaliacao(bruto) {
+  const dados = corpoObjeto(bruto);
+
+  return {
+    data: dataIso(dados.data, 'a data da avaliação'),
+    valor: inteiro(dados.valor, 'o valor', { min: 0, max: VALOR_MAXIMO }),
+  };
+}
+
+// ---------------------------------------------------------------
+// Emprestimo
+// ---------------------------------------------------------------
+
+export function validarEmprestimo(bruto, { perfisIds }) {
+  const dados = corpoObjeto(bruto);
+  const contraparteBruta = corpoObjeto(dados.contraparte ?? {});
+  const tipoContraparte = opcao(contraparteBruta.tipo, 'o tipo da contraparte', [
+    'perfil',
+    'externo',
+  ]);
+
+  const contraparte =
+    tipoContraparte === 'perfil'
+      ? { tipo: 'perfil', perfil_id: referencia(contraparteBruta.perfil_id, 'o perfil', perfisIds) }
+      : {
+          tipo: 'externo',
+          nome: texto(contraparteBruta.nome, 'o nome da pessoa', { min: 1, max: 60 }),
+        };
+
+  return {
+    direcao: opcao(dados.direcao, 'a direção', DIRECOES_DE_EMPRESTIMO),
+    contraparte,
+    valor_original: inteiro(dados.valor_original, 'o valor', { min: 1, max: VALOR_MAXIMO }),
+    data: dataIso(dados.data, 'a data'),
+    prazo_acordado: dataIso(dados.prazo_acordado, 'o prazo combinado', { obrigatorio: false }),
+    observacao: texto(dados.observacao, 'a observação', { max: 500, obrigatorio: false }),
+  };
+}
+
+/** Um pagamento de emprestimo. */
+export function validarPagamento(bruto) {
+  const dados = corpoObjeto(bruto);
+
+  return {
+    data: dataIso(dados.data, 'a data do pagamento'),
+    valor: inteiro(dados.valor, 'o valor pago', { min: 1, max: VALOR_MAXIMO }),
+  };
+}
+
+// ---------------------------------------------------------------
+// Configuracao versionada
+// ---------------------------------------------------------------
+
+export function validarConfigVersion(bruto, { perfisIds, metasIds }) {
+  const dados = corpoObjeto(bruto);
+
+  const alocacaoPorPerfil = lista(dados.alocacao_por_perfil, 'a divisão por perfil', {
+    max: 50,
+  }).map((item) => {
+    const alocacao = corpoObjeto(item);
+    return {
+      perfil_id: referencia(alocacao.perfil_id, 'o perfil', perfisIds),
+      percentual: numero(alocacao.percentual, 'o percentual do perfil', { min: 0, max: 100 }),
+      renda_propria: inteiro(alocacao.renda_propria, 'a renda do perfil', {
+        min: 0,
+        max: VALOR_MAXIMO,
+        obrigatorio: false,
+      }),
+    };
+  });
+
+  const alocacaoMetas = lista(dados.alocacao_metas, 'a divisão por meta', { max: 100 }).map(
+    (item) => {
+      const alocacao = corpoObjeto(item);
+      return {
+        meta_id: referencia(alocacao.meta_id, 'a meta', metasIds),
+        percentual_da_renda: numero(alocacao.percentual_da_renda, 'o percentual da meta', {
+          min: 0,
+          max: 100,
+        }),
+      };
+    },
+  );
+
+  const percentualGastoLivre = numero(dados.percentual_gasto_livre, 'o percentual de gasto livre', {
+    min: 0,
+    max: 100,
+  });
+
+  const modoDivisao = opcao(dados.modo_divisao, 'o modo de divisão', MODOS_DE_DIVISAO, 'percentual_fixo');
+
+  // ---- As duas regras que nao podem ser furadas ----
+
+  const totalMetas = alocacaoMetas.reduce((soma, a) => soma + a.percentual_da_renda, 0);
+  const comprometido = Math.round((percentualGastoLivre + totalMetas) * 100) / 100;
+
+  if (comprometido > 100) {
+    throw new ErroHttp(
+      400,
+      `Você comprometeu ${comprometido}% da renda. A soma do gasto livre com as metas não pode passar de 100%.`,
+      'renda_estourada',
+    );
+  }
+
+  const totalPerfis = Math.round(alocacaoPorPerfil.reduce((soma, a) => soma + a.percentual, 0) * 100) / 100;
+
+  if (totalPerfis > 100) {
+    throw new ErroHttp(
+      400,
+      `A soma das fatias dos perfis chegou a ${totalPerfis}%. Ela não pode passar de 100% do limite de gastos.`,
+      'perfis_estourados',
+    );
+  }
+
+  if (modoDivisao === 'proporcional_renda') {
+    const semRenda = alocacaoPorPerfil.some((a) => typeof a.renda_propria !== 'number');
+    if (semRenda) {
+      throw new ErroHttp(
+        400,
+        'No modo proporcional, cada perfil precisa ter a própria renda cadastrada.',
+        'renda_propria_faltando',
+      );
+    }
+  }
+
+  return {
+    vigente_a_partir_de: dataIso(dados.vigente_a_partir_de, 'a data de início da vigência'),
+    renda_mensal_estimada: inteiro(dados.renda_mensal_estimada, 'a renda mensal', {
+      min: 0,
+      max: VALOR_MAXIMO,
+    }),
+    percentual_gasto_livre: percentualGastoLivre,
+    regra_orcamento: opcao(dados.regra_orcamento, 'a regra de orçamento', REGRAS_DE_ORCAMENTO, '50-30-20'),
+    modo_divisao: modoDivisao,
+    alocacao_por_perfil: alocacaoPorPerfil,
+    alocacao_metas: alocacaoMetas,
+  };
+}
+
+// ---------------------------------------------------------------
+// Grupo e perfil
+// ---------------------------------------------------------------
+
+export function validarGrupo(bruto) {
+  const dados = corpoObjeto(bruto);
+
+  return {
+    nome: texto(dados.nome, 'o nome da família', { min: 2, max: 60 }),
+    moeda: codigoMoeda(dados.moeda),
+  };
+}
+
+export function validarPerfil(bruto) {
+  const dados = corpoObjeto(bruto);
+
+  return {
+    nome: texto(dados.nome, 'o nome', { min: 2, max: 40 }),
+    avatar_cor: corHex(dados.avatar_cor, 'a cor', '#0d7a56'),
+    papel: opcao(dados.papel, 'o papel', ['admin', 'membro'], 'membro'),
+  };
+}

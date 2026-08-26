@@ -19,6 +19,7 @@ import { criarRoteador } from './lib/roteador.js';
 import { prepararSegredo } from './lib/sessao.js';
 import { registrarRotasDeAutenticacao } from './routes/autenticacao.js';
 import { registrarRotasDeConfiguracao } from './routes/configuracao.js';
+import { registrarRotasDeDados } from './routes/dados.js';
 import { registrarRotasDeSaude } from './routes/saude.js';
 
 // ---------------------------------------------------------------
@@ -29,7 +30,7 @@ const roteador = criarRoteador();
 registrarRotasDeSaude(roteador);
 registrarRotasDeConfiguracao(roteador);
 registrarRotasDeAutenticacao(roteador);
-// (Fase 4 registra aqui as rotas de lancamentos, metas e patrimonio.)
+registrarRotasDeDados(roteador);
 
 // ---------------------------------------------------------------
 // Servidor

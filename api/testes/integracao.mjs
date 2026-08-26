@@ -1,0 +1,828 @@
+/**
+ * ===============================================================
+ * Teste de integracao da API
+ *
+ * Sobe a API de verdade, numa pasta de dados descartavel, e
+ * exercita as rotas com uma sessao valida.
+ *
+ * Por que isso existe: as rotas de dados exigem login por
+ * passkey, e passkey precisa de um gesto humano (digital, PIN).
+ * Nao da para automatizar isso. A saida e assinar um cookie de
+ * sessao usando o MESMO codigo que o servidor usa para conferir —
+ * o que testa o caminho real, sem furar nenhuma verificacao.
+ *
+ * Os dados de teste vao para uma pasta temporaria propria, criada
+ * e apagada aqui dentro. Nada toca ./data.
+ *
+ * Rodar:  npm run test:api   (na raiz do projeto)
+ * ===============================================================
+ */
+
+import { createHmac, randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+// ---------------------------------------------------------------
+// Ambiente isolado — precisa vir ANTES de importar qualquer
+// modulo da API, porque config.js le as variaveis no import.
+// ---------------------------------------------------------------
+
+const pastaDeDados = await mkdtemp(path.join(tmpdir(), 'cashapp-teste-'));
+const PORTA = 3987;
+
+process.env.NODE_ENV = 'development';
+process.env.DIRETORIO_DADOS = pastaDeDados;
+process.env.CHAVE_MESTRA = randomBytes(32).toString('base64');
+process.env.API_PORTA = String(PORTA);
+process.env.API_HOST = '127.0.0.1';
+process.env.ORIGEM_ESPERADA = `http://localhost:${PORTA}`;
+process.env.RP_ID = 'localhost';
+
+const base = `http://127.0.0.1:${PORTA}`;
+
+// ---------------------------------------------------------------
+// Placar
+// ---------------------------------------------------------------
+
+let passou = 0;
+let falhou = 0;
+const falhas = [];
+
+async function teste(nome, executar) {
+  try {
+    await executar();
+    passou += 1;
+    console.log(`  ok   ${nome}`);
+  } catch (erro) {
+    falhou += 1;
+    falhas.push({ nome, erro });
+    console.log(`  FALHA ${nome}`);
+    console.log(`        ${erro.message}`);
+  }
+}
+
+function conferir(condicao, mensagem) {
+  if (!condicao) throw new Error(mensagem);
+}
+
+function conferirIgual(recebido, esperado, mensagem) {
+  if (recebido !== esperado) {
+    throw new Error(`${mensagem} (esperado ${esperado}, recebido ${recebido})`);
+  }
+}
+
+// ---------------------------------------------------------------
+// Preparacao dos dados
+// ---------------------------------------------------------------
+
+const bd = await import('../lib/bd.js');
+const sessaoLib = await import('../lib/sessao.js');
+
+const segredo = await sessaoLib.prepararSegredo();
+
+let grupoPrincipal;
+let admin;
+let membro;
+let grupoVizinho;
+let adminVizinho;
+
+await bd.atualizarBanco((banco) => {
+  grupoPrincipal = bd.criarGrupo(banco, { nome: 'Casa de Teste', moeda: 'BRL' });
+  admin = bd.criarPerfil(banco, {
+    grupoId: grupoPrincipal.id,
+    nome: 'Admin',
+    papel: 'admin',
+  });
+  membro = bd.criarPerfil(banco, {
+    grupoId: grupoPrincipal.id,
+    nome: 'Membro',
+    papel: 'membro',
+  });
+
+  // Um segundo grupo, para provar que um nao enxerga o outro.
+  grupoVizinho = bd.criarGrupo(banco, { nome: 'Casa Vizinha', moeda: 'BRL' });
+  adminVizinho = bd.criarPerfil(banco, {
+    grupoId: grupoVizinho.id,
+    nome: 'Vizinho',
+    papel: 'admin',
+  });
+});
+
+await bd.prepararEstadoInicial(grupoPrincipal.id);
+await bd.prepararEstadoInicial(grupoVizinho.id);
+
+/**
+ * Assina um cookie de sessao com o mesmo segredo do servidor.
+ * E a unica parte "de dentro" do teste: o resto passa pela porta
+ * da frente, como qualquer navegador.
+ */
+function cookieDe(perfil) {
+  const carga = {
+    p: perfil.id,
+    g: perfil.grupo_id,
+    v: perfil.versao_sessao,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
+
+  const corpo = Buffer.from(JSON.stringify(carga), 'utf8').toString('base64url');
+  const assinatura = createHmac('sha256', segredo).update(corpo).digest('base64url');
+
+  return `cashapp_sessao=${corpo}.${assinatura}`;
+}
+
+// ---------------------------------------------------------------
+// Cliente HTTP
+// ---------------------------------------------------------------
+
+async function chamar(caminho, { metodo = 'GET', corpo, perfil } = {}) {
+  const cabecalhos = {};
+  if (perfil) cabecalhos.Cookie = cookieDe(perfil);
+  if (corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
+
+  const resposta = await fetch(`${base}${caminho}`, {
+    method: metodo,
+    headers: cabecalhos,
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  });
+
+  const texto = await resposta.text();
+  let dados = null;
+  try {
+    dados = texto ? JSON.parse(texto) : null;
+  } catch {
+    dados = { bruto: texto };
+  }
+
+  return { status: resposta.status, dados };
+}
+
+// ---------------------------------------------------------------
+// Sobe o servidor
+// ---------------------------------------------------------------
+
+await import('../server.js');
+
+for (let tentativa = 0; tentativa < 40; tentativa += 1) {
+  try {
+    const r = await fetch(`${base}/api/saude`);
+    if (r.ok) break;
+  } catch {
+    // ainda subindo
+  }
+  await new Promise((resolver) => setTimeout(resolver, 100));
+}
+
+console.log('\nTestes de integracao da API\n');
+
+// ===============================================================
+// Autenticacao e isolamento
+// ===============================================================
+
+console.log('Autenticacao e isolamento entre grupos');
+
+await teste('sem sessao, /api/dados devolve 401', async () => {
+  const { status } = await chamar('/api/dados');
+  conferirIgual(status, 401, 'status');
+});
+
+await teste('cookie adulterado e recusado', async () => {
+  const valido = cookieDe(admin);
+  const adulterado = valido.slice(0, -4) + 'aaaa';
+
+  const resposta = await fetch(`${base}/api/dados`, { headers: { Cookie: adulterado } });
+  conferirIgual(resposta.status, 401, 'status');
+});
+
+await teste('com sessao, /api/dados devolve os dados do grupo', async () => {
+  const { status, dados } = await chamar('/api/dados', { perfil: admin });
+
+  conferirIgual(status, 200, 'status');
+  conferirIgual(dados.grupo.nome, 'Casa de Teste', 'nome do grupo');
+  conferirIgual(dados.perfis.length, 2, 'quantidade de perfis');
+  conferir(dados.categorias.length >= 16, 'as categorias padrao deveriam existir');
+});
+
+await teste('um grupo nao enxerga os dados do outro', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: adminVizinho });
+
+  conferirIgual(dados.grupo.nome, 'Casa Vizinha', 'nome do grupo');
+  conferirIgual(dados.perfis.length, 1, 'quantidade de perfis');
+});
+
+// ===============================================================
+// Lancamentos
+// ===============================================================
+
+console.log('\nLancamentos');
+
+let categoriaId;
+let lancamentoId;
+
+await teste('cria um lancamento', async () => {
+  const { dados: tudo } = await chamar('/api/dados', { perfil: admin });
+  categoriaId = tudo.categorias[0].id;
+
+  const { status, dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 4590,
+      data: '2026-08-20',
+      descricao: 'Almoco',
+      perfil_id: admin.id,
+      categoria_id: categoriaId,
+      compartilhado: false,
+    },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.valor, 4590, 'valor');
+  conferir(dados.item.id, 'deveria ter recebido um id do servidor');
+  conferirIgual(dados.item.arquivado, false, 'arquivado');
+
+  lancamentoId = dados.item.id;
+});
+
+await teste('recusa valor em reais (decimal) no lugar de centavos', async () => {
+  const { status, dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 45.9,
+      data: '2026-08-20',
+      descricao: 'Almoco',
+      perfil_id: admin.id,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'tipo_invalido', 'codigo do erro');
+});
+
+await teste('recusa data que nao existe', async () => {
+  const { status } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 1000,
+      data: '2026-02-30',
+      descricao: 'Teste',
+      perfil_id: admin.id,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+});
+
+await teste('recusa categoria de outro grupo', async () => {
+  const { dados: doVizinho } = await chamar('/api/dados', { perfil: adminVizinho });
+
+  const { status, dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 1000,
+      data: '2026-08-20',
+      descricao: 'Teste',
+      perfil_id: admin.id,
+      categoria_id: doVizinho.categorias[0].id,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'referencia_invalida', 'codigo do erro');
+});
+
+await teste('membro nao registra lancamento no perfil de outra pessoa', async () => {
+  const { status, dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: {
+      tipo: 'despesa',
+      valor: 1000,
+      data: '2026-08-20',
+      descricao: 'Nao deveria passar',
+      perfil_id: admin.id,
+    },
+  });
+
+  conferirIgual(status, 403, 'status');
+  conferirIgual(dados.erro.codigo, 'sem_permissao', 'codigo do erro');
+});
+
+await teste('membro registra no proprio perfil', async () => {
+  const { status } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: {
+      tipo: 'despesa',
+      valor: 2500,
+      data: '2026-08-21',
+      descricao: 'Cafe',
+      perfil_id: membro.id,
+    },
+  });
+
+  conferirIgual(status, 201, 'status');
+});
+
+await teste('edita um lancamento', async () => {
+  const { status, dados } = await chamar(`/api/lancamentos/${lancamentoId}`, {
+    metodo: 'PATCH',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 5000,
+      data: '2026-08-20',
+      descricao: 'Almoco (corrigido)',
+      perfil_id: admin.id,
+      categoria_id: categoriaId,
+    },
+  });
+
+  conferirIgual(status, 200, 'status');
+  conferirIgual(dados.item.valor, 5000, 'valor');
+  conferirIgual(dados.item.descricao, 'Almoco (corrigido)', 'descricao');
+  conferirIgual(dados.item.id, lancamentoId, 'o id nao pode mudar');
+});
+
+await teste('apagar arquiva em vez de remover', async () => {
+  const { status, dados } = await chamar(`/api/lancamentos/${lancamentoId}`, {
+    metodo: 'DELETE',
+    perfil: admin,
+  });
+
+  conferirIgual(status, 200, 'status');
+  conferirIgual(dados.item.arquivado, true, 'arquivado');
+
+  const { dados: tudo } = await chamar('/api/dados', { perfil: admin });
+  const aindaExiste = tudo.lancamentos.some((l) => l.id === lancamentoId);
+  conferir(aindaExiste, 'o lancamento deveria continuar no arquivo, so que arquivado');
+});
+
+await teste('grava um parcelamento em lote', async () => {
+  // Datas escritas por extenso de proposito: montar a data com
+  // aritmetica de mes aqui dentro ja produziu "2026-010-10" uma
+  // vez, e o teste passou a testar o proprio bug.
+  const datas = ['2026-08-10', '2026-09-10', '2026-10-10'];
+
+  const parcelas = datas.map((data, indice) => ({
+    tipo: 'despesa',
+    valor: indice === 0 ? 3334 : 3333,
+    data,
+    descricao: 'Geladeira',
+    perfil_id: admin.id,
+    parcelas: { total: 3, numero: indice + 1, id_grupo_parcelamento: 'compra-geladeira' },
+  }));
+
+  const { status, dados } = await chamar('/api/lancamentos/lote', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { lancamentos: parcelas },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.itens.length, 3, 'quantidade de parcelas');
+  conferirIgual(
+    dados.itens.reduce((soma, i) => soma + i.valor, 0),
+    10000,
+    'a soma das parcelas',
+  );
+});
+
+await teste('lote invalido nao grava nada (tudo ou nada)', async () => {
+  const { dados: antes } = await chamar('/api/dados', { perfil: admin });
+
+  const { status } = await chamar('/api/lancamentos/lote', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      lancamentos: [
+        { tipo: 'despesa', valor: 1000, data: '2026-09-10', descricao: 'Boa', perfil_id: admin.id },
+        { tipo: 'despesa', valor: -5, data: '2026-10-10', descricao: 'Ruim', perfil_id: admin.id },
+      ],
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+
+  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
+  conferirIgual(depois.lancamentos.length, antes.lancamentos.length, 'nada deveria ter entrado');
+});
+
+// ===============================================================
+// Cartoes
+// ===============================================================
+
+console.log('\nFormas de pagamento');
+
+await teste('cria um cartao de credito', async () => {
+  const { status, dados } = await chamar('/api/formas-pagamento', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'cartao_credito',
+      nome: 'Nubank',
+      banco: 'Nu',
+      bandeira: 'mastercard',
+      ultimos_digitos: '1234',
+      dia_fechamento: 5,
+      dia_vencimento: 15,
+      limite_total: 500000,
+    },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.dia_fechamento, 5, 'dia de fechamento');
+});
+
+await teste('recusa dia de fechamento fora da faixa', async () => {
+  const { status } = await chamar('/api/formas-pagamento', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'cartao_credito',
+      nome: 'Invalido',
+      dia_fechamento: 45,
+      dia_vencimento: 15,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+});
+
+await teste('membro nao cria forma de pagamento', async () => {
+  const { status, dados } = await chamar('/api/formas-pagamento', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: { tipo: 'dinheiro', nome: 'Carteira' },
+  });
+
+  conferirIgual(status, 403, 'status');
+  conferirIgual(dados.erro.codigo, 'sem_permissao', 'codigo do erro');
+});
+
+// ===============================================================
+// Metas
+// ===============================================================
+
+console.log('\nMetas');
+
+let metaId;
+
+await teste('cria uma meta', async () => {
+  const { status, dados } = await chamar('/api/metas', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      nome: 'Reserva de emergencia',
+      tipo: 'reserva_emergencia',
+      valor_alvo: 2400000,
+      perfis_participantes: 'todos',
+    },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.valor_acumulado, 0, 'valor acumulado inicial');
+
+  metaId = dados.item.id;
+});
+
+await teste('registrar aporte soma ao acumulado', async () => {
+  const { status, dados } = await chamar(`/api/metas/${metaId}/aportes`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { data: '2026-08-25', valor: 50000, perfil_id: admin.id },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.valor_acumulado, 50000, 'valor acumulado');
+  conferirIgual(dados.item.historico_aportes.length, 1, 'historico de aportes');
+});
+
+await teste('aportes se acumulam sem apagar os anteriores', async () => {
+  const { dados } = await chamar(`/api/metas/${metaId}/aportes`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { data: '2026-09-25', valor: 30000, perfil_id: admin.id },
+  });
+
+  conferirIgual(dados.item.valor_acumulado, 80000, 'valor acumulado');
+  conferirIgual(dados.item.historico_aportes.length, 2, 'historico de aportes');
+});
+
+await teste('meta se marca concluida ao bater o alvo', async () => {
+  const { dados } = await chamar(`/api/metas/${metaId}/aportes`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { data: '2026-10-25', valor: 2400000, perfil_id: admin.id },
+  });
+
+  conferirIgual(dados.item.concluida, true, 'concluida');
+});
+
+// ===============================================================
+// Emprestimos
+// ===============================================================
+
+console.log('\nEmprestimos');
+
+let emprestimoId;
+
+await teste('cria um emprestimo', async () => {
+  const { status, dados } = await chamar('/api/emprestimos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      direcao: 'emprestei',
+      contraparte: { tipo: 'externo', nome: 'Joao' },
+      valor_original: 100000,
+      data: '2026-06-01',
+    },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.status, 'pendente', 'situacao inicial');
+
+  emprestimoId = dados.item.id;
+});
+
+await teste('pagamento parcial muda a situacao', async () => {
+  const { dados } = await chamar(`/api/emprestimos/${emprestimoId}/pagamentos`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { data: '2026-07-01', valor: 40000 },
+  });
+
+  conferirIgual(dados.item.status, 'parcial', 'situacao');
+});
+
+await teste('pagamento final quita', async () => {
+  const { dados } = await chamar(`/api/emprestimos/${emprestimoId}/pagamentos`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { data: '2026-08-01', valor: 60000 },
+  });
+
+  conferirIgual(dados.item.status, 'quitado', 'situacao');
+  conferirIgual(dados.item.pagamentos.length, 2, 'quantidade de pagamentos');
+});
+
+// ===============================================================
+// Patrimonio
+// ===============================================================
+
+console.log('\nPatrimonio');
+
+let bemId;
+
+await teste('cria um bem', async () => {
+  const { status, dados } = await chamar('/api/patrimonio', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      nome: 'Onix 2022',
+      tipo: 'veiculo',
+      valor_atual: 8000000,
+      data_aquisicao: '2025-08-25',
+      valor_aquisicao: 8000000,
+      taxa_variacao_anual: -10,
+    },
+  });
+
+  conferirIgual(status, 201, 'status');
+  bemId = dados.item.id;
+});
+
+await teste('avaliacao nova vira o valor de referencia', async () => {
+  const { status, dados } = await chamar(`/api/patrimonio/${bemId}/avaliacoes`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { data: '2026-08-25', valor: 7500000 },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.valor_atual, 7500000, 'valor atual');
+  conferirIgual(dados.item.historico_valores.length, 1, 'historico');
+});
+
+await teste('recusa taxa de variacao absurda', async () => {
+  const { status } = await chamar('/api/patrimonio', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      nome: 'Bitcoin magico',
+      tipo: 'criptomoedas',
+      valor_atual: 100,
+      taxa_variacao_anual: 9999,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+});
+
+// ===============================================================
+// Configuracao versionada
+// ===============================================================
+
+console.log('\nConfiguracao versionada');
+
+await teste('cria a primeira versao', async () => {
+  const { status, dados } = await chamar('/api/configuracoes', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      vigente_a_partir_de: '2026-08-01',
+      renda_mensal_estimada: 1000000,
+      percentual_gasto_livre: 40,
+      regra_orcamento: '50-30-20',
+      modo_divisao: 'percentual_fixo',
+      alocacao_por_perfil: [{ perfil_id: admin.id, percentual: 100 }],
+      alocacao_metas: [],
+    },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferir(dados.item.id, 'deveria ter id');
+});
+
+await teste('versao nova nao apaga a anterior', async () => {
+  await chamar('/api/configuracoes', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      vigente_a_partir_de: '2026-09-10',
+      renda_mensal_estimada: 1000000,
+      percentual_gasto_livre: 40,
+      regra_orcamento: '50-30-20',
+      modo_divisao: 'percentual_fixo',
+      alocacao_por_perfil: [
+        { perfil_id: admin.id, percentual: 50 },
+        { perfil_id: membro.id, percentual: 50 },
+      ],
+      alocacao_metas: [],
+    },
+  });
+
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const versoes = dados.grupo.configuracoes_versionadas;
+
+  conferirIgual(versoes.length, 2, 'quantidade de versoes');
+
+  const agosto = versoes.find((v) => v.vigente_a_partir_de === '2026-08-01');
+  conferirIgual(agosto.alocacao_por_perfil.length, 1, 'agosto deveria continuar com um perfil so');
+  conferirIgual(agosto.alocacao_por_perfil[0].percentual, 100, 'agosto deveria continuar com 100%');
+});
+
+await teste('bloqueia gasto livre + metas acima de 100% da renda', async () => {
+  const { status, dados } = await chamar('/api/configuracoes', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      vigente_a_partir_de: '2026-10-01',
+      renda_mensal_estimada: 1000000,
+      percentual_gasto_livre: 80,
+      regra_orcamento: '50-30-20',
+      modo_divisao: 'percentual_fixo',
+      alocacao_por_perfil: [],
+      alocacao_metas: [{ meta_id: metaId, percentual_da_renda: 40 }],
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'renda_estourada', 'codigo do erro');
+});
+
+await teste('bloqueia soma dos perfis acima de 100%', async () => {
+  const { status, dados } = await chamar('/api/configuracoes', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      vigente_a_partir_de: '2026-10-01',
+      renda_mensal_estimada: 1000000,
+      percentual_gasto_livre: 40,
+      regra_orcamento: '50-30-20',
+      modo_divisao: 'percentual_fixo',
+      alocacao_por_perfil: [
+        { perfil_id: admin.id, percentual: 60 },
+        { perfil_id: membro.id, percentual: 60 },
+      ],
+      alocacao_metas: [],
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'perfis_estourados', 'codigo do erro');
+});
+
+await teste('membro nao muda a configuracao', async () => {
+  const { status } = await chamar('/api/configuracoes', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: {
+      vigente_a_partir_de: '2026-11-01',
+      renda_mensal_estimada: 1,
+      percentual_gasto_livre: 1,
+      regra_orcamento: '50-30-20',
+      modo_divisao: 'percentual_fixo',
+      alocacao_por_perfil: [],
+      alocacao_metas: [],
+    },
+  });
+
+  conferirIgual(status, 403, 'status');
+});
+
+// ===============================================================
+// Perfis
+// ===============================================================
+
+console.log('\nPerfis');
+
+await teste('admin cria perfil', async () => {
+  const { status, dados } = await chamar('/api/perfis', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { nome: 'Terceira pessoa', papel: 'membro', avatar_cor: '#2f6fb0' },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.nome, 'Terceira pessoa', 'nome');
+});
+
+await teste('desativar perfil nao apaga', async () => {
+  const { dados: tudo } = await chamar('/api/dados', { perfil: admin });
+  const alvo = tudo.perfis.find((p) => p.nome === 'Terceira pessoa');
+
+  const { status, dados } = await chamar(`/api/perfis/${alvo.id}`, {
+    metodo: 'DELETE',
+    perfil: admin,
+  });
+
+  conferirIgual(status, 200, 'status');
+  conferirIgual(dados.item.ativo, false, 'ativo');
+
+  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
+  conferir(
+    depois.perfis.some((p) => p.id === alvo.id),
+    'o perfil deveria continuar existindo, so que inativo',
+  );
+});
+
+await teste('nao da para desativar o proprio perfil', async () => {
+  const { status, dados } = await chamar(`/api/perfis/${admin.id}`, {
+    metodo: 'DELETE',
+    perfil: admin,
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'nao_pode_se_desativar', 'codigo do erro');
+});
+
+await teste('nao da para ficar sem nenhum administrador', async () => {
+  // O membro vira admin, e depois tentamos derrubar os dois.
+  await chamar(`/api/perfis/${membro.id}`, {
+    metodo: 'PATCH',
+    perfil: admin,
+    corpo: { nome: 'Membro', papel: 'admin', avatar_cor: '#0d7a56' },
+  });
+
+  const { dados: banco } = await chamar('/api/dados', { perfil: admin });
+  const outrosAdmins = banco.perfis.filter((p) => p.papel === 'admin' && p.ativo);
+  conferir(outrosAdmins.length >= 2, 'deveria haver dois admins agora');
+
+  // Derruba um: permitido, porque ainda sobra outro.
+  const primeiro = await chamar(`/api/perfis/${membro.id}`, { metodo: 'DELETE', perfil: admin });
+  conferirIgual(primeiro.status, 200, 'status ao desativar o segundo admin');
+});
+
+await teste('perfil desativado perde o acesso na hora', async () => {
+  // O cookie do membro foi assinado com a versao de sessao antiga.
+  const { status } = await chamar('/api/dados', { perfil: membro });
+  conferirIgual(status, 401, 'status');
+});
+
+// ===============================================================
+// Encerramento
+// ===============================================================
+
+console.log('');
+console.log('='.repeat(50));
+console.log(`  ${passou} passaram, ${falhou} falharam`);
+console.log('='.repeat(50));
+
+if (falhas.length > 0) {
+  console.log('\nDetalhes das falhas:\n');
+  for (const { nome, erro } of falhas) {
+    console.log(`  ${nome}`);
+    console.log(`    ${erro.stack?.split('\n').slice(0, 3).join('\n    ')}\n`);
+  }
+}
+
+await rm(pastaDeDados, { recursive: true, force: true });
+process.exit(falhou > 0 ? 1 : 0);

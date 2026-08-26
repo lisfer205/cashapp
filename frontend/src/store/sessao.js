@@ -20,6 +20,7 @@ import { create } from 'zustand';
 
 import { ErroDaApi, pedir } from '../lib/api.js';
 import { criarPasskey, usarPasskey } from '../lib/passkey.js';
+import { useDados } from './dados.js';
 
 export const useSessao = create((definir, obter) => ({
   estado: 'carregando',
@@ -183,6 +184,11 @@ export const useSessao = create((definir, obter) => ({
         passkeys: [],
         ocupado: false,
       });
+
+      // Limpa os dados financeiros da memória junto. Sem isto,
+      // trocar de perfil no mesmo navegador mostraria por um
+      // instante os números de quem saiu.
+      useDados.getState().esquecer();
     }
   },
 }));

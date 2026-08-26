@@ -37,18 +37,27 @@ export const CATEGORIAS_PADRAO = [
 ];
 
 /**
- * Paleta de cores para o avatar dos perfis.
+ * Cores que identificam cada pessoa nos avatares e nos graficos.
  *
- * Escolhidas para terem contraste suficiente com texto branco e
- * para continuarem distinguiveis entre si nos dois temas.
+ * NAO mexa na ordem sem revalidar.
+ *
+ * Estas cores nao foram escolhidas por gosto: elas passaram por
+ * uma verificacao de separacao sob daltonismo (protanopia,
+ * deuteranopia, tritanopia) e de contraste contra as superficies
+ * clara e escura do app. Trocar duas de lugar, ou acrescentar uma
+ * nona, pode fazer duas pessoas ficarem indistinguiveis no
+ * grafico para quem tem visao de cores reduzida.
+ *
+ * A versao equivalente para o tema escuro esta em
+ * frontend/src/lib/paleta.js, junto da explicacao completa.
  */
 export const CORES_DE_AVATAR = [
-  '#0d7a56', // verde
-  '#2f6fb0', // azul
-  '#a8543f', // terracota
-  '#7a5ea8', // roxo
-  '#b8873f', // ambar
-  '#3f8fa0', // petroleo
-  '#b0527d', // magenta
-  '#5a6b8c', // ardosia
+  '#2a78d6', // azul
+  '#eb6834', // laranja
+  '#1baf7a', // agua
+  '#eda100', // amarelo
+  '#e87ba4', // magenta
+  '#008300', // verde
+  '#4a3aa7', // violeta
+  '#e34948', // vermelho
 ];

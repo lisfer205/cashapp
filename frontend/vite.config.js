@@ -40,9 +40,16 @@ export default defineConfig({
   },
 
   test: {
-    // A logica de negocio e feita de funcoes puras, entao os testes
-    // rodam em Node mesmo, sem simular navegador. Fica rapido.
+    /**
+     * A logica de negocio e feita de funcoes puras, entao o padrao
+     * e rodar em Node mesmo, sem simular navegador — fica rapido.
+     *
+     * Os testes que montam telas pedem um DOM, e declaram isso
+     * em si mesmos com o comentario:
+     *
+     *     // @vitest-environment jsdom
+     */
     environment: 'node',
-    include: ['src/**/*.test.js'],
+    include: ['src/**/*.test.{js,jsx}'],
   },
 });

@@ -44,7 +44,7 @@ import {
 } from '../lib/entidades.js';
 import { ErroHttp, lerCorpoJson, responderJson } from '../lib/http.js';
 import { exigirAdmin, exigirSessao } from '../lib/sessao.js';
-import { corpoObjeto, lista } from '../lib/validacao.js';
+import { codigoMoeda, corpoObjeto, lista } from '../lib/validacao.js';
 
 /** Campos do perfil que saem para o frontend. */
 function resumoDePerfil(perfil) {
@@ -306,6 +306,104 @@ export function registrarRotasDeDados(roteador) {
     });
 
     responderJson(res, 201, { item: nova });
+  });
+
+  // =============================================================
+  // Backup
+  // =============================================================
+
+  /**
+   * Restaura um backup exportado pelo próprio app.
+   *
+   * Substitui TODOS os dados financeiros do grupo pelo conteúdo
+   * do arquivo. É uma operação destrutiva de propósito: restaurar
+   * um backup significa voltar ao estado daquele momento, não
+   * mesclar com o que existe hoje.
+   *
+   * Perfis que aparecem no backup e não existem mais são
+   * recriados sem passkey. Sem isso, restaurar num servidor novo
+   * deixaria todo lançamento apontando para um perfil inexistente
+   * — e a tela mostraria "Perfil removido" em tudo.
+   */
+  roteador.post('/api/backup/importar', async (req, res) => {
+    const sessao = await exigirAdmin(req);
+
+    // Um backup carrega anos de lançamentos; o limite padrão de
+    // 1 MB dos formulários não serve aqui.
+    const corpo = corpoObjeto(await lerCorpoJson(req, { limiteBytes: 20 * 1024 * 1024 }));
+
+    if (corpo.aplicativo !== 'cashapp') {
+      throw new ErroHttp(
+        400,
+        'Este arquivo não parece ser um backup do Cashapp.',
+        'backup_invalido',
+      );
+    }
+
+    if (corpo.versao !== 1) {
+      throw new ErroHttp(
+        400,
+        `Este backup foi feito por uma versão diferente do app (versão ${corpo.versao}).`,
+        'versao_incompativel',
+      );
+    }
+
+    const colecoes = ['categorias', 'formas_pagamento', 'lancamentos', 'metas', 'patrimonio', 'emprestimos'];
+
+    for (const chave of colecoes) {
+      lista(corpo[chave], `a lista de ${chave}`, { max: 200000 });
+    }
+
+    // ---- Recria os perfis que sumiram ----
+    const perfisDoBackup = lista(corpo.perfis, 'a lista de perfis', { max: 50 });
+    let recriados = 0;
+
+    await atualizarBanco((banco) => {
+      const existentes = new Set(
+        perfisDoGrupo(banco, sessao.grupo.id, { incluirInativos: true }).map((p) => p.id),
+      );
+
+      for (const doBackup of perfisDoBackup) {
+        if (!doBackup?.id || existentes.has(doBackup.id)) continue;
+
+        banco.perfis.push({
+          id: doBackup.id,
+          grupo_id: sessao.grupo.id,
+          nome: String(doBackup.nome ?? 'Perfil restaurado').slice(0, 40),
+          avatar_cor: /^#[0-9a-fA-F]{6}$/.test(doBackup.avatar_cor ?? '')
+            ? doBackup.avatar_cor
+            : '#7b8794',
+          papel: doBackup.papel === 'admin' ? 'admin' : 'membro',
+          ativo: doBackup.ativo !== false,
+          criado_em: new Date().toISOString(),
+          versao_sessao: 1,
+        });
+
+        recriados += 1;
+      }
+
+      // ---- Grupo e histórico de configuração ----
+      const grupo = banco.grupos.find((g) => g.id === sessao.grupo.id);
+      if (corpo.grupo?.nome) grupo.nome = String(corpo.grupo.nome).slice(0, 60);
+      if (corpo.grupo?.moeda) grupo.moeda = codigoMoeda(corpo.grupo.moeda);
+      if (Array.isArray(corpo.grupo?.configuracoes_versionadas)) {
+        grupo.configuracoes_versionadas = corpo.grupo.configuracoes_versionadas;
+      }
+    });
+
+    // ---- Dados financeiros ----
+    await atualizarEstado(sessao.grupo.id, (estado) => {
+      for (const chave of colecoes) {
+        estado[chave] = corpo[chave] ?? [];
+      }
+      estado.restaurado_em = new Date().toISOString();
+    });
+
+    responderJson(res, 200, {
+      ok: true,
+      perfisRecriados: recriados,
+      totais: Object.fromEntries(colecoes.map((chave) => [chave, (corpo[chave] ?? []).length])),
+    });
   });
 
   // =============================================================

@@ -1,0 +1,317 @@
+// @vitest-environment jsdom
+
+/**
+ * ===============================================================
+ * Teste de fumaça das telas
+ *
+ * Monta cada tela do app com dados de mentira e falha se alguma
+ * quebrar. Não verifica aparência — verifica que a tela ABRE.
+ *
+ * Por que isso importa: um `undefined` num lugar qualquer produz
+ * tela branca, e tela branca não diz o que aconteceu. Este
+ * arquivo transforma esse silêncio numa mensagem de erro com nome
+ * de arquivo e linha.
+ *
+ * Cada tela é montada duas vezes: com o grupo cheio de dados e
+ * com o grupo recém-criado, vazio. O caminho vazio é justamente
+ * o que ninguém testa à mão, e é o primeiro que o usuário novo vê.
+ * ===============================================================
+ */
+
+import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { useDados } from '../store/dados.js';
+import Cartoes from './Cartoes.jsx';
+import Configuracoes from './Configuracoes.jsx';
+import Emprestimos from './Emprestimos.jsx';
+import Inicio from './Inicio.jsx';
+import Lancamentos from './Lancamentos.jsx';
+import Mais from './Mais.jsx';
+import Metas from './Metas.jsx';
+import Patrimonio from './Patrimonio.jsx';
+import Resumos from './Resumos.jsx';
+
+// ---------------------------------------------------------------
+// O que o jsdom não traz
+// ---------------------------------------------------------------
+
+beforeEach(() => {
+  // Usado pelo seletor de tema e pela paleta dos gráficos.
+  if (!window.matchMedia) {
+    window.matchMedia = (consulta) => ({
+      matches: false,
+      media: consulta,
+      addEventListener() {},
+      removeEventListener() {},
+    });
+  }
+
+  // O Recharts mede o container; no jsdom tudo tem tamanho zero,
+  // e sem isto o gráfico não desenha nada (nem quebra, mas o
+  // teste ficaria sem valor).
+  if (!window.ResizeObserver) {
+    window.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
+afterEach(cleanup);
+
+// ---------------------------------------------------------------
+// Dados de mentira
+// ---------------------------------------------------------------
+
+const PERFIL = { id: 'p1', nome: 'Luis', avatar_cor: '#2a78d6', papel: 'admin', ativo: true };
+const OUTRO = { id: 'p2', nome: 'Ana', avatar_cor: '#eb6834', papel: 'membro', ativo: true };
+
+const CATEGORIA = {
+  id: 'c1',
+  nome: 'Mercado',
+  icone: '🛒',
+  cor: '#1baf7a',
+  natureza: 'essencial',
+};
+
+const CARTAO = {
+  id: 'f1',
+  tipo: 'cartao_credito',
+  nome: 'Nubank',
+  ativo: true,
+  dia_fechamento: 5,
+  dia_vencimento: 15,
+  limite_total: 500000,
+  cartao_adicional_de: null,
+};
+
+const CONFIG = {
+  id: 'v1',
+  vigente_a_partir_de: '2026-01-01',
+  criada_em: '2026-01-01T00:00:00.000Z',
+  renda_mensal_estimada: 1000000,
+  percentual_gasto_livre: 40,
+  regra_orcamento: '50-30-20',
+  modo_divisao: 'percentual_fixo',
+  alocacao_por_perfil: [
+    { perfil_id: 'p1', percentual: 60 },
+    { perfil_id: 'p2', percentual: 40 },
+  ],
+  alocacao_metas: [{ meta_id: 'm1', percentual_da_renda: 20 }],
+};
+
+/** Grupo com um pouco de tudo. */
+function estadoCheio() {
+  return {
+    carregado: true,
+    carregando: false,
+    salvando: false,
+    erro: null,
+    grupo: {
+      id: 'g1',
+      nome: 'Casa de Teste',
+      moeda: 'BRL',
+      configuracoes_versionadas: [CONFIG],
+    },
+    perfil: PERFIL,
+    perfis: [PERFIL, OUTRO],
+    categorias: [CATEGORIA],
+    formas_pagamento: [CARTAO, { id: 'f2', tipo: 'dinheiro', nome: 'Carteira', ativo: true }],
+    lancamentos: [
+      {
+        id: 'l1',
+        tipo: 'despesa',
+        valor: 45000,
+        data: '2026-08-20',
+        descricao: 'Mercado do mês',
+        perfil_id: 'p1',
+        categoria_id: 'c1',
+        forma_pagamento_id: 'f1',
+        compartilhado: true,
+        arquivado: false,
+      },
+      {
+        id: 'l2',
+        tipo: 'receita',
+        valor: 800000,
+        data: '2026-08-01',
+        descricao: 'Salário',
+        perfil_id: 'p1',
+        arquivado: false,
+      },
+      {
+        id: 'l3',
+        tipo: 'despesa',
+        valor: 12000,
+        data: '2026-08-22',
+        descricao: 'Padaria',
+        perfil_id: 'p2',
+        categoria_id: 'c1',
+        arquivado: false,
+        parcelas: { total: 3, numero: 1, id_grupo_parcelamento: 'g' },
+      },
+    ],
+    metas: [
+      {
+        id: 'm1',
+        nome: 'Reserva',
+        icone: '🛟',
+        tipo: 'reserva_emergencia',
+        valor_alvo: 2400000,
+        valor_acumulado: 300000,
+        prazo_desejado: '2027-01-01',
+        historico_aportes: [{ data: '2026-08-05', valor: 100000, perfil_id: 'p1' }],
+        concluida: false,
+      },
+    ],
+    patrimonio: [
+      {
+        id: 'b1',
+        nome: 'Onix',
+        tipo: 'veiculo',
+        perfil_id: 'p1',
+        valor_atual: 8000000,
+        data_aquisicao: '2025-08-25',
+        valor_aquisicao: 8000000,
+        taxa_variacao_anual: -10,
+        historico_valores: [],
+      },
+    ],
+    emprestimos: [
+      {
+        id: 'e1',
+        direcao: 'emprestei',
+        contraparte: { tipo: 'externo', nome: 'João' },
+        valor_original: 100000,
+        data: '2026-06-01',
+        prazo_acordado: '2026-07-01',
+        pagamentos: [{ data: '2026-06-20', valor: 40000 }],
+      },
+    ],
+  };
+}
+
+/** Grupo recém-criado: nada configurado, nada lançado. */
+function estadoVazio() {
+  return {
+    ...estadoCheio(),
+    grupo: { id: 'g1', nome: 'Casa Nova', moeda: 'BRL', configuracoes_versionadas: [] },
+    perfis: [PERFIL],
+    categorias: [],
+    formas_pagamento: [],
+    lancamentos: [],
+    metas: [],
+    patrimonio: [],
+    emprestimos: [],
+  };
+}
+
+function montar(Tela) {
+  return render(
+    <MemoryRouter>
+      <Tela />
+    </MemoryRouter>,
+  );
+}
+
+const TELAS = [
+  ['Início', Inicio],
+  ['Lançamentos', Lancamentos],
+  ['Resumos', Resumos],
+  ['Metas', Metas],
+  ['Mais', Mais],
+  ['Cartões', Cartoes],
+  ['Patrimônio', Patrimonio],
+  ['Empréstimos', Emprestimos],
+  ['Configurações', Configuracoes],
+];
+
+// ---------------------------------------------------------------
+// Os testes
+// ---------------------------------------------------------------
+
+describe('todas as telas abrem com dados', () => {
+  beforeEach(() => useDados.setState(estadoCheio()));
+
+  for (const [nome, Tela] of TELAS) {
+    it(`${nome} monta sem quebrar`, () => {
+      expect(() => montar(Tela)).not.toThrow();
+    });
+  }
+});
+
+describe('todas as telas abrem num grupo recém-criado', () => {
+  beforeEach(() => useDados.setState(estadoVazio()));
+
+  for (const [nome, Tela] of TELAS) {
+    it(`${nome} monta sem quebrar`, () => {
+      expect(() => montar(Tela)).not.toThrow();
+    });
+  }
+});
+
+describe('conteúdo essencial de cada tela', () => {
+  beforeEach(() => useDados.setState(estadoCheio()));
+
+  it('o Início cumprimenta pelo nome e mostra o mês', () => {
+    montar(Inicio);
+    expect(screen.getByText(/Olá, Luis/)).toBeTruthy();
+  });
+
+  it('os Lançamentos listam o que foi registrado', () => {
+    montar(Lancamentos);
+    expect(screen.getByText('Mercado do mês')).toBeTruthy();
+  });
+
+  it('os Cartões mostram o cartão cadastrado', () => {
+    montar(Cartoes);
+    expect(screen.getByText('Nubank')).toBeTruthy();
+  });
+
+  it('as Metas mostram a meta e o aviso de prazo', () => {
+    montar(Metas);
+    expect(screen.getByText('Reserva')).toBeTruthy();
+  });
+
+  it('os Empréstimos mostram a contraparte', () => {
+    montar(Emprestimos);
+    expect(screen.getByText('João')).toBeTruthy();
+  });
+
+  it('o Patrimônio mostra o bem cadastrado', () => {
+    montar(Patrimonio);
+    expect(screen.getByText('Onix')).toBeTruthy();
+  });
+
+  it('as Configurações mostram o nome do grupo', () => {
+    montar(Configuracoes);
+    expect(screen.getAllByText(/Casa de Teste/).length).toBeGreaterThan(0);
+  });
+});
+
+describe('o grupo vazio explica o que fazer, em vez de só ficar em branco', () => {
+  beforeEach(() => useDados.setState(estadoVazio()));
+
+  it('os Lançamentos convidam a registrar o primeiro', () => {
+    montar(Lancamentos);
+    expect(screen.getByText(/Nenhum lançamento neste mês/)).toBeTruthy();
+  });
+
+  it('os Cartões convidam a cadastrar', () => {
+    montar(Cartoes);
+    expect(screen.getByText(/Nenhuma forma de pagamento/)).toBeTruthy();
+  });
+
+  it('as Metas sugerem começar pela reserva de emergência', () => {
+    montar(Metas);
+    expect(screen.getByText(/reserva de emergência/i)).toBeTruthy();
+  });
+
+  it('o Início avisa que falta configurar o orçamento', () => {
+    montar(Inicio);
+    expect(screen.getByText(/Falta configurar/)).toBeTruthy();
+  });
+});

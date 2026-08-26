@@ -27,7 +27,9 @@ Para parar: `Ctrl + C`.
 | `npm run dev` | sobe API + frontend juntos, com recarga automática |
 | `npm run dev:api` | sobe só a API |
 | `npm run dev:web` | sobe só o frontend |
-| `npm test` | roda os testes da lógica de negócio |
+| `npm test` | roda todos os testes (cálculos, telas e API) |
+| `npm run test:calculos` | só a lógica de negócio e as telas |
+| `npm run test:api` | só a API, numa pasta de dados descartável |
 | `npm run build` | gera a versão de produção do frontend |
 
 ## Rodando em produção (servidor)
@@ -90,7 +92,7 @@ corromperia todo resumo antigo em que ele aparece.
 | 1 — Esqueleto | ✅ concluída |
 | 2 — Backend e login por passkey | ✅ concluída |
 | 3 — Cálculos e testes | ✅ concluída — 335 testes |
-| 4 — Telas do aplicativo | ⬜ |
+| 4 — Telas do aplicativo | ✅ concluída — 364 + 42 testes |
 | 5 — PWA | ⬜ |
 | 6 — APK Android | ⬜ |
 | 7 — Documentação final | ⬜ |

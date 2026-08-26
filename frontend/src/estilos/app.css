@@ -1,0 +1,975 @@
+/* ===============================================================
+   Cashapp — estilos do aplicativo
+
+   global.css traz os tokens, o reset e as peças básicas.
+   Este arquivo traz o que só existe depois de entrar: navegação
+   inferior, folhas de edição, listas, métricas e gráficos.
+
+   Feito primeiro para celular. As regras de tela larga estão no
+   fim do arquivo, num @media só.
+   =============================================================== */
+
+/* ---------------------------------------------------------------
+   Estrutura da aplicação
+   --------------------------------------------------------------- */
+
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app__conteudo {
+  flex: 1;
+  width: 100%;
+  max-width: var(--largura-maxima);
+  margin: 0 auto;
+  padding: 18px 16px 0;
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+  /* Espaço para a navegação inferior e o botão flutuante não
+     cobrirem o último item da lista. */
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+/* ---------------------------------------------------------------
+   Cabeçalho de cada tela
+   --------------------------------------------------------------- */
+
+.tela-cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  min-height: 42px;
+}
+
+.tela-cabecalho__texto {
+  margin-right: auto;
+  min-width: 0;
+}
+
+.tela-cabecalho__titulo {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.tela-cabecalho__subtitulo {
+  font-size: 13px;
+  color: var(--texto-suave);
+  margin-top: 1px;
+}
+
+.tela-cabecalho__acoes {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------
+   Navegação inferior
+   --------------------------------------------------------------- */
+
+.nav-inferior {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+
+  background: var(--superficie);
+  border-top: 1px solid var(--borda);
+  padding-bottom: env(safe-area-inset-bottom);
+
+  /* Sem isso, o conteúdo aparece por trás em telas com blur
+     desativado. */
+  backdrop-filter: blur(8px);
+}
+
+.nav-inferior__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+
+  padding: 9px 4px 8px;
+  min-height: 56px; /* alvo de toque confortável */
+
+  color: var(--texto-suave);
+  text-decoration: none;
+  font-size: 10.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+
+  border: none;
+  background: none;
+  transition: color 0.15s ease;
+}
+
+.nav-inferior__item[aria-current='page'] {
+  color: var(--destaque);
+}
+
+.nav-inferior__icone {
+  font-size: 19px;
+  line-height: 1;
+}
+
+/* ---------------------------------------------------------------
+   Botão flutuante de novo lançamento
+   --------------------------------------------------------------- */
+
+.fab {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  z-index: 25;
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  height: 52px;
+  padding: 0 20px;
+  border: none;
+  border-radius: var(--raio-pilula);
+
+  background: var(--destaque);
+  color: var(--destaque-texto);
+  font-size: 15px;
+  font-weight: 600;
+
+  box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.fab:hover {
+  background: var(--destaque-forte);
+}
+
+.fab:active {
+  transform: scale(0.96);
+}
+
+.fab__mais {
+  font-size: 21px;
+  line-height: 1;
+  margin-top: -2px;
+}
+
+/* ---------------------------------------------------------------
+   Folha de edição (sobe de baixo no celular)
+   --------------------------------------------------------------- */
+
+.folha-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(8, 12, 16, 0.5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: aparecer 0.18s ease;
+}
+
+.folha {
+  width: 100%;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  background: var(--superficie);
+  border-radius: 18px 18px 0 0;
+  border-top: 1px solid var(--borda);
+
+  padding: 8px 20px calc(24px + env(safe-area-inset-bottom));
+  animation: subir 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.folha__puxador {
+  width: 38px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--borda-forte);
+  margin: 6px auto 14px;
+}
+
+.folha__cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.folha__titulo {
+  font-size: 18px;
+  font-weight: 650;
+  margin-right: auto;
+}
+
+.folha__fechar {
+  border: none;
+  background: var(--superficie-2);
+  color: var(--texto-suave);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes subir {
+  from {
+    transform: translateY(14px);
+  }
+}
+
+/* ---------------------------------------------------------------
+   Barra de progresso
+   --------------------------------------------------------------- */
+
+.barra {
+  display: block;
+}
+
+.barra__topo {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 13.5px;
+}
+
+.barra__rotulo {
+  margin-right: auto;
+  color: var(--texto-suave);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barra__valor {
+  font-family: var(--fonte-numeros);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.barra__trilho {
+  height: 9px;
+  border-radius: var(--raio-pilula);
+  background: var(--superficie-2);
+  overflow: hidden;
+}
+
+.barra__preenchimento {
+  height: 100%;
+  border-radius: var(--raio-pilula);
+  transition: width 0.35s cubic-bezier(0.3, 0.8, 0.4, 1);
+}
+
+.barra__preenchimento--sucesso {
+  background: var(--sucesso);
+}
+.barra__preenchimento--alerta {
+  background: var(--alerta);
+}
+.barra__preenchimento--perigo {
+  background: var(--perigo);
+}
+.barra__preenchimento--destaque {
+  background: var(--destaque);
+}
+
+.barra__rodape {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--texto-suave);
+}
+
+/* ---------------------------------------------------------------
+   Métricas (os números grandes do topo)
+   --------------------------------------------------------------- */
+
+.metricas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.metrica {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 14px 16px;
+}
+
+.metrica__rotulo {
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+  margin-bottom: 6px;
+}
+
+/*
+   Números grandes ficam com a fonte da interface e algarismos de
+   largura natural. Largura fixa (tabular) só onde os números
+   precisam alinhar verticalmente, como nas listas e nos eixos —
+   num número grande e solto ela deixa o "1" com um vão estranho.
+ */
+.metrica__valor {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+/* O número que abre uma tela. */
+.hero {
+  font-size: 34px;
+  font-weight: 680;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.hero__rotulo {
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+  margin-bottom: 7px;
+}
+
+/* ---------------------------------------------------------------
+   Barras ordenadas (gasto por categoria, composição do patrimônio)
+
+   Uma cor só para todas as barras: o comprimento já diz quem é
+   maior, e pintar cada uma de um tom diferente gastaria o canal
+   de cor repetindo informação que o gráfico já mostra.
+   --------------------------------------------------------------- */
+
+.ranking {
+  display: grid;
+  gap: 15px;
+}
+
+.ranking__linha {
+  display: grid;
+  gap: 6px;
+}
+
+.ranking__topo {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.ranking__nome {
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranking__valor {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.ranking__percentual {
+  color: var(--texto-suave);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  flex-shrink: 0;
+  min-width: 42px;
+  text-align: right;
+}
+
+.ranking__trilho {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--superficie-2);
+  overflow: hidden;
+}
+
+.ranking__marca {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--destaque);
+}
+
+/* ---------------------------------------------------------------
+   Gráfico de linha
+   --------------------------------------------------------------- */
+
+.grafico {
+  /* A altura inclui a faixa dos rótulos do eixo. Reservar só o
+     desenho faz o cartão ganhar uma barra de rolagem interna. */
+  width: 100%;
+  height: 220px;
+}
+
+.grafico-dica {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  box-shadow: var(--sombra);
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+.grafico-dica__titulo {
+  color: var(--texto-suave);
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+
+.grafico-dica__valor {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--texto-suave);
+}
+
+.legenda__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legenda__marca {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.metrica__valor--positivo {
+  color: var(--sucesso);
+}
+.metrica__valor--negativo {
+  color: var(--perigo);
+}
+
+.metrica__detalhe {
+  font-size: 12.5px;
+  color: var(--texto-suave);
+  margin-top: 5px;
+}
+
+/* ---------------------------------------------------------------
+   Listas de registros
+   --------------------------------------------------------------- */
+
+.lista {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.lista__grupo-data {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+  margin: 18px 0 8px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: var(--raio-pequeno);
+  border: none;
+  background: none;
+  text-align: left;
+  color: inherit;
+  transition: background-color 0.12s ease;
+}
+
+.item:hover {
+  background: var(--superficie-2);
+}
+
+.item__icone {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  flex-shrink: 0;
+  /* A cor de fundo vem inline, da categoria. */
+}
+
+.item__texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.item__titulo {
+  font-size: 14.5px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item__subtitulo {
+  font-size: 12.5px;
+  color: var(--texto-suave);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item__valor {
+  font-family: var(--fonte-numeros);
+  font-variant-numeric: tabular-nums;
+  font-size: 14.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.item__valor--receita {
+  color: var(--sucesso);
+}
+
+.item__extra {
+  font-size: 11.5px;
+  color: var(--texto-suave);
+  margin-top: 1px;
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------
+   Estado vazio
+   --------------------------------------------------------------- */
+
+.vazio {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--texto-suave);
+}
+
+.vazio__icone {
+  font-size: 34px;
+  margin-bottom: 10px;
+  opacity: 0.65;
+}
+
+.vazio__titulo {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--texto);
+  margin-bottom: 5px;
+}
+
+.vazio__texto {
+  font-size: 13.5px;
+  max-width: 34ch;
+  margin: 0 auto;
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------------------------
+   Filtros em pastilha
+   --------------------------------------------------------------- */
+
+.pastilhas {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  /* Some com a barra de rolagem, que aqui só polui. */
+  scrollbar-width: none;
+}
+
+.pastilhas::-webkit-scrollbar {
+  display: none;
+}
+
+.pastilha {
+  flex-shrink: 0;
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  border-radius: var(--raio-pilula);
+  padding: 6px 13px;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: all 0.13s ease;
+}
+
+.pastilha[aria-pressed='true'] {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: var(--destaque-texto);
+}
+
+/* ---------------------------------------------------------------
+   Abas
+   --------------------------------------------------------------- */
+
+.abas {
+  display: flex;
+  gap: 4px;
+  background: var(--superficie-2);
+  border-radius: var(--raio-pequeno);
+  padding: 4px;
+  margin-bottom: 16px;
+}
+
+.aba {
+  flex: 1;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--texto-suave);
+  transition: all 0.13s ease;
+}
+
+.aba[aria-selected='true'] {
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
+}
+
+/* ---------------------------------------------------------------
+   Segmentos (dois ou três botões colados)
+   --------------------------------------------------------------- */
+
+.segmentos {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  background: var(--superficie-2);
+  border-radius: var(--raio-pequeno);
+  padding: 4px;
+}
+
+.segmento {
+  border: none;
+  background: none;
+  border-radius: 6px;
+  padding: 9px 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--texto-suave);
+  transition: all 0.13s ease;
+}
+
+.segmento[aria-pressed='true'] {
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
+}
+
+/* ---------------------------------------------------------------
+   Linhas de detalhe
+   --------------------------------------------------------------- */
+
+.linhas {
+  display: grid;
+  gap: 1px;
+}
+
+.linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 14px;
+  border-bottom: 1px solid var(--borda);
+}
+
+.linha:last-child {
+  border-bottom: none;
+}
+
+.linha__rotulo {
+  color: var(--texto-suave);
+  margin-right: auto;
+}
+
+.linha__valor {
+  font-family: var(--fonte-numeros);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------
+   Menu de opções (tela "Mais")
+   --------------------------------------------------------------- */
+
+.menu {
+  display: grid;
+  gap: 2px;
+}
+
+.menu__item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 12px;
+  border-radius: var(--raio-pequeno);
+  text-decoration: none;
+  color: inherit;
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+  font-size: 15px;
+  transition: background-color 0.12s ease;
+}
+
+.menu__item:hover {
+  background: var(--superficie-2);
+}
+
+.menu__icone {
+  font-size: 19px;
+  width: 26px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.menu__seta {
+  color: var(--texto-suave);
+  font-size: 17px;
+}
+
+/* ---------------------------------------------------------------
+   Mapa de calor
+   --------------------------------------------------------------- */
+
+.heatmap {
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+}
+
+.heatmap__grade {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 11px;
+  gap: 3px;
+  min-width: max-content;
+}
+
+.heatmap__dia {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--superficie-2);
+}
+
+.heatmap__dia--1 {
+  background: color-mix(in srgb, var(--destaque) 28%, var(--superficie-2));
+}
+.heatmap__dia--2 {
+  background: color-mix(in srgb, var(--destaque) 50%, var(--superficie-2));
+}
+.heatmap__dia--3 {
+  background: color-mix(in srgb, var(--destaque) 74%, var(--superficie-2));
+}
+.heatmap__dia--4 {
+  background: var(--destaque);
+}
+
+.heatmap__legenda {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--texto-suave);
+}
+
+/* ---------------------------------------------------------------
+   Caixa de marcar
+   --------------------------------------------------------------- */
+
+.caixa {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 13px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  cursor: pointer;
+  transition: border-color 0.13s ease, background-color 0.13s ease;
+}
+
+.caixa:hover {
+  background: var(--superficie-2);
+}
+
+.caixa:has(input:checked) {
+  border-color: var(--destaque);
+  background: var(--destaque-fundo);
+}
+
+.caixa input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+  accent-color: var(--destaque);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.caixa__titulo {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.caixa__dica {
+  display: block;
+  font-size: 12.5px;
+  color: var(--texto-suave);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+/* ---------------------------------------------------------------
+   Utilitários
+   --------------------------------------------------------------- */
+
+.pilha {
+  display: grid;
+  gap: var(--gap);
+}
+
+.pilha--apertada {
+  gap: 10px;
+}
+
+.entre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.somente-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.aviso-topo {
+  margin-bottom: 14px;
+}
+
+/* ---------------------------------------------------------------
+   Tela larga
+   --------------------------------------------------------------- */
+
+@media (min-width: 760px) {
+  .app__conteudo {
+    padding-top: 28px;
+    padding-bottom: 40px;
+  }
+
+  /* No computador a navegação vira uma barra no topo. */
+  .nav-inferior {
+    position: sticky;
+    top: 0;
+    bottom: auto;
+    border-top: none;
+    border-bottom: 1px solid var(--borda);
+    grid-template-columns: repeat(5, auto);
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 12px;
+  }
+
+  .nav-inferior__item {
+    flex-direction: row;
+    gap: 8px;
+    font-size: 13.5px;
+    padding: 8px 14px;
+    border-radius: var(--raio-pequeno);
+    min-height: 40px;
+  }
+
+  .nav-inferior__item[aria-current='page'] {
+    background: var(--destaque-fundo);
+  }
+
+  .nav-inferior__icone {
+    font-size: 16px;
+  }
+
+  .fab {
+    bottom: 28px;
+  }
+
+  /* A folha vira uma janela centralizada. */
+  .folha-fundo {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .folha {
+    max-width: 520px;
+    border-radius: var(--raio);
+    border: 1px solid var(--borda);
+    max-height: 84dvh;
+    padding-bottom: 24px;
+  }
+
+  .folha__puxador {
+    display: none;
+  }
+}

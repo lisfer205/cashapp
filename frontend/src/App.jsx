@@ -1,42 +1,55 @@
 /**
  * ===============================================================
- * Raiz da aplicacao
+ * Raiz da aplicação
  *
- * Decide qual tela mostrar a partir do estado da sessao. Ainda
- * nao usa React Router: enquanto so existem tres telas mutuamente
- * exclusivas (cadastro, entrada, dentro), rotas seriam cerimonia
- * sem beneficio. Elas entram na Fase 4, quando o app passa a ter
- * navegacao de verdade.
+ * Três camadas, nesta ordem:
+ *
+ *   1. sessão   quem é você? (ou: precisa cadastrar / entrar)
+ *   2. dados    carrega tudo do grupo numa chamada
+ *   3. rotas    as telas em si
+ *
+ * Cada camada só monta depois que a anterior resolveu, o que
+ * evita telas piscando com dado pela metade.
  * ===============================================================
  */
 
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 
 import Aviso from './components/Aviso.jsx';
 import BotaoTema from './components/BotaoTema.jsx';
+import Layout from './components/Layout.jsx';
+import Cartoes from './pages/Cartoes.jsx';
+import Configuracoes from './pages/Configuracoes.jsx';
+import Emprestimos from './pages/Emprestimos.jsx';
 import Entrar from './pages/Entrar.jsx';
 import Inicio from './pages/Inicio.jsx';
+import Lancamentos from './pages/Lancamentos.jsx';
+import Mais from './pages/Mais.jsx';
+import Metas from './pages/Metas.jsx';
+import NaoEncontrada from './pages/NaoEncontrada.jsx';
 import PrimeiroAcesso from './pages/PrimeiroAcesso.jsx';
+import Resumos from './pages/Resumos.jsx';
+import { useDados } from './store/dados.js';
 import { useSessao } from './store/sessao.js';
+
+/**
+ * Patrimônio é a única tela que usa a biblioteca de gráficos, e
+ * ela sozinha responde por cerca de dois terços do JavaScript do
+ * app. Carregada sob demanda, quem só quer lançar um gasto não
+ * baixa nada disso — o que importa bastante no 4G do celular.
+ */
+const Patrimonio = lazy(() => import('./pages/Patrimonio.jsx'));
 
 export default function App() {
   const { estado, erro, iniciar } = useSessao();
 
-  // Pergunta ao servidor quem somos assim que o app abre. E o que
-  // faz a sessao sobreviver ao F5.
   useEffect(() => {
     iniciar();
   }, [iniciar]);
 
   if (estado === 'carregando') {
-    return (
-      <div className="tela-central">
-        <div className="tela-central__conteudo" style={{ textAlign: 'center' }}>
-          <img src="/icone.svg" alt="" style={{ width: 48, margin: '0 auto 16px' }} />
-          <p className="texto-suave">Carregando…</p>
-        </div>
-      </div>
-    );
+    return <Carregando mensagem="Carregando…" />;
   }
 
   if (estado === 'falha') {
@@ -46,14 +59,14 @@ export default function App() {
           <div className="cartao">
             <div className="cartao__titulo">Sem conexão com o servidor</div>
             <Aviso tipo="erro">{erro}</Aviso>
-            <p className="campo__dica" style={{ marginTop: '14px' }}>
+            <p className="campo__dica" style={{ marginTop: 14 }}>
               Confira se a janela do terminal onde você rodou <code>npm run dev</code> continua
               aberta.
             </p>
             <button
               type="button"
               className="botao botao--destaque"
-              style={{ marginTop: '14px' }}
+              style={{ marginTop: 14 }}
               onClick={iniciar}
             >
               Tentar de novo
@@ -65,15 +78,86 @@ export default function App() {
   }
 
   if (estado === 'logado') {
-    return <Inicio />;
+    return <ComDados />;
   }
 
-  // Cadastro e entrada sao telas centralizadas, sem cabecalho
-  // proprio — por isso o botao de tema fica flutuando no canto.
   return (
     <>
       <BotaoTema flutuante />
       {estado === 'primeiro-acesso' ? <PrimeiroAcesso /> : <Entrar />}
     </>
+  );
+}
+
+/** Carrega os dados do grupo antes de montar as telas. */
+function ComDados() {
+  const { carregado, erro, carregar } = useDados();
+
+  useEffect(() => {
+    carregar().catch(() => {
+      // O erro já ficou guardado na store; a tela abaixo mostra.
+    });
+  }, [carregar]);
+
+  if (!carregado) {
+    if (erro) {
+      return (
+        <div className="tela-central">
+          <div className="tela-central__conteudo">
+            <div className="cartao">
+              <div className="cartao__titulo">Não foi possível carregar</div>
+              <Aviso tipo="erro">{erro}</Aviso>
+              <button
+                type="button"
+                className="botao botao--destaque"
+                style={{ marginTop: 14 }}
+                onClick={() => carregar()}
+              >
+                Tentar de novo
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return <Carregando mensagem="Carregando suas finanças…" />;
+  }
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Inicio />} />
+          <Route path="lancamentos" element={<Lancamentos />} />
+          <Route path="resumos" element={<Resumos />} />
+          <Route path="metas" element={<Metas />} />
+          <Route path="mais" element={<Mais />} />
+          <Route path="cartoes" element={<Cartoes />} />
+          <Route
+            path="patrimonio"
+            element={
+              <Suspense fallback={<Carregando mensagem="Carregando gráficos…" />}>
+                <Patrimonio />
+              </Suspense>
+            }
+          />
+          <Route path="emprestimos" element={<Emprestimos />} />
+          <Route path="configuracoes" element={<Configuracoes />} />
+          <Route path="*" element={<NaoEncontrada />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+function Carregando({ mensagem }) {
+  return (
+    <div className="tela-central">
+      <div className="tela-central__conteudo" style={{ textAlign: 'center' }}>
+        <img src="/icone.svg" alt="" style={{ width: 48, margin: '0 auto 16px' }} />
+        <p className="texto-suave">{mensagem}</p>
+      </div>
+    </div>
   );
 }

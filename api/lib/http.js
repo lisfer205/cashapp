@@ -10,7 +10,13 @@
 
 import { emProducao } from './config.js';
 
-/** Tamanho maximo aceito no corpo de uma requisicao (1 MB). */
+/**
+ * Tamanho maximo aceito no corpo de uma requisicao.
+ *
+ * 1 MB cobre com folga qualquer formulario do app. A importacao
+ * de backup pede um limite proprio, bem maior, porque carrega
+ * anos de lancamentos de uma vez.
+ */
 const LIMITE_CORPO_BYTES = 1024 * 1024;
 
 /**
@@ -108,9 +114,10 @@ export function responderErro(res, erro) {
  * Recusa corpos grandes demais e JSON malformado.
  *
  * @param {import('node:http').IncomingMessage} req
+ * @param {{limiteBytes?: number}} [opcoes]
  * @returns {Promise<unknown>}
  */
-export async function lerCorpoJson(req) {
+export async function lerCorpoJson(req, { limiteBytes = LIMITE_CORPO_BYTES } = {}) {
   const tipo = req.headers['content-type'] ?? '';
   if (!tipo.includes('application/json')) {
     throw new ErroHttp(415, 'O corpo da requisicao precisa ser JSON.', 'tipo_nao_suportado');
@@ -121,7 +128,7 @@ export async function lerCorpoJson(req) {
 
   for await (const pedaco of req) {
     total += pedaco.length;
-    if (total > LIMITE_CORPO_BYTES) {
+    if (total > limiteBytes) {
       throw new ErroHttp(413, 'Corpo da requisicao grande demais.', 'corpo_muito_grande');
     }
     pedacos.push(pedaco);

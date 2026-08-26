@@ -1,151 +1,287 @@
 /**
  * ===============================================================
- * Tela inicial provisoria
+ * Início
  *
- * Confirma que a sessao funciona e ja entrega algo util: a lista
- * de dispositivos com acesso e o botao para cadastrar o celular.
+ * A tela que responde, em dois segundos: dá para gastar hoje?
  *
- * O painel de verdade — saldo, limites, metas — chega na Fase 4.
+ * Ordem do conteúdo, do mais urgente para o menos:
+ *   1. avisos (limite estourando, fatura vencendo, meta em risco)
+ *   2. o mês em números
+ *   3. as barras de limite — do grupo e a sua
+ *   4. faturas chegando
+ *   5. metas
  * ===============================================================
  */
 
-import { useState } from 'react';
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 
 import Aviso from '../components/Aviso.jsx';
 import Avatar from '../components/Avatar.jsx';
+import BarraDeProgresso from '../components/BarraDeProgresso.jsx';
 import BotaoTema from '../components/BotaoTema.jsx';
-import { useSessao } from '../store/sessao.js';
-
-function formatarData(iso) {
-  if (!iso) return 'nunca';
-  try {
-    return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(
-      new Date(iso),
-    );
-  } catch {
-    return iso;
-  }
-}
+import Metrica from '../components/Metrica.jsx';
+import { faturasVencendo } from '../lib/cartao.js';
+import { hoje as hojeDeVerdade, periodo as montarPeriodo } from '../lib/datas.js';
+import { alertasDeEmprestimos } from '../lib/emprestimos.js';
+import { dataAmigavel, dinheiro, formatarData, percentual, pluralizar } from '../lib/formato.js';
+import { alertasDeLimite } from '../lib/limites.js';
+import { alertasDeMetas, progressoDaMeta, resumoDasMetas } from '../lib/metas.js';
+import { resumoDoPeriodo } from '../lib/resumos.js';
+import { cartoesDeCredito, configuracoes, ehAdmin, useDados } from '../store/dados.js';
 
 export default function Inicio() {
-  const { perfil, grupo, perfis, passkeys, sair, adicionarDispositivo, ocupado, erro } =
-    useSessao();
+  const estado = useDados();
+  const hoje = hojeDeVerdade();
+  const moeda = estado.grupo?.moeda ?? 'BRL';
 
-  const [apelido, setApelido] = useState('');
+  const mes = useMemo(() => montarPeriodo('mes', hoje), [hoje]);
 
-  function cadastrarDispositivo(evento) {
-    evento.preventDefault();
-    adicionarDispositivo(apelido.trim() || undefined);
-    setApelido('');
-  }
+  const resumo = useMemo(
+    () =>
+      resumoDoPeriodo({
+        lancamentos: estado.lancamentos,
+        categorias: estado.categorias,
+        perfis: estado.perfis,
+        metas: estado.metas,
+        configuracoes: configuracoes(estado),
+        periodo: mes,
+        hoje,
+      }),
+    [estado, mes, hoje],
+  );
+
+  const cartoes = useMemo(() => cartoesDeCredito(estado), [estado]);
+
+  const avisos = useMemo(() => {
+    const config = resumo.limites.config;
+
+    return [
+      ...alertasDeLimite(resumo.limites),
+      ...faturasVencendo(cartoes, estado.lancamentos, hoje).map((f) => ({
+        codigo: f.codigo,
+        gravidade: f.gravidade,
+        mensagem:
+          `A fatura do ${f.cartao_nome} vence ${f.diasAteVencer === 0 ? 'hoje' : `em ${pluralizar(f.diasAteVencer, 'dia', 'dias')}`}: ` +
+          `${dinheiro(f.total, moeda)}.`,
+      })),
+      ...alertasDeMetas(estado.metas, config, hoje),
+      ...alertasDeEmprestimos(estado.emprestimos, hoje),
+    ];
+  }, [resumo, cartoes, estado, hoje, moeda]);
+
+  const metas = useMemo(
+    () => resumoDasMetas(estado.metas, resumo.limites.config, hoje),
+    [estado.metas, resumo.limites.config, hoje],
+  );
+
+  const proximasFaturas = useMemo(
+    () =>
+      cartoes
+        .map((cartao) => {
+          const faturas = faturasVencendo(cartoes, estado.lancamentos, hoje, 45).filter(
+            (f) => f.cartao_id === cartao.id,
+          );
+          return faturas[0] ?? null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.diasAteVencer - b.diasAteVencer),
+    [cartoes, estado.lancamentos, hoje],
+  );
+
+  const minhaSituacao = resumo.limites.porPerfil.find((p) => p.perfil_id === estado.perfil.id);
+  const semConfiguracao = !resumo.limites.temConfiguracao;
 
   return (
-    <div className="pagina">
-      <header className="cabecalho">
-        <div className="cabecalho__marca">
-          <Avatar perfil={perfil} tamanho="pequeno" />
-          <div style={{ minWidth: 0 }}>
-            <div className="cabecalho__nome">{perfil.nome}</div>
-            <div className="dispositivos__detalhe">{grupo.nome}</div>
+    <>
+      <header className="tela-cabecalho">
+        <Avatar perfil={estado.perfil} tamanho="pequeno" />
+        <div className="tela-cabecalho__texto">
+          <div className="tela-cabecalho__titulo" style={{ fontSize: 19 }}>
+            Olá, {estado.perfil.nome}
           </div>
+          <div className="tela-cabecalho__subtitulo">{mes.rotulo}</div>
         </div>
-        <BotaoTema />
+        <div className="tela-cabecalho__acoes">
+          <BotaoTema />
+        </div>
       </header>
 
-      <main>
-        <div className="cartao">
-          <h1 style={{ fontSize: '23px', marginBottom: '8px' }}>Você está dentro 🎉</h1>
-          <p className="texto-suave">
-            A autenticação por passkey está funcionando. Seu grupo <strong>{grupo.nome}</strong>{' '}
-            foi criado com a moeda <strong>{grupo.moeda}</strong> e já tem as categorias padrão
-            cadastradas.
-          </p>
-          <p className="texto-suave" style={{ marginTop: '12px' }}>
-            As telas de lançamentos, cartões, metas e resumos chegam nas próximas fases.
-          </p>
+      <div className="pilha">
+        {/* ---- Avisos ---- */}
+        {semConfiguracao ? (
+          <div className="cartao">
+            <div className="cartao__titulo">Falta configurar</div>
+            <p className="texto-suave" style={{ fontSize: 14 }}>
+              Informe sua renda e quanto dela pode ser gasto por mês. Sem isso o app registra os
+              lançamentos, mas não consegue dizer se você está dentro do orçamento.
+            </p>
+            {ehAdmin(estado) && (
+              <Link
+                to="/configuracoes"
+                className="botao botao--destaque"
+                style={{ marginTop: 14, textDecoration: 'none' }}
+              >
+                Configurar agora
+              </Link>
+            )}
+          </div>
+        ) : (
+          avisos.length > 0 && (
+            <div className="pilha--apertada" style={{ display: 'grid' }}>
+              {avisos.slice(0, 4).map((aviso) => (
+                <Aviso key={aviso.codigo} tipo={aviso.gravidade === 'alta' ? 'erro' : 'informacao'}>
+                  {aviso.mensagem}
+                </Aviso>
+              ))}
+            </div>
+          )
+        )}
+
+        {/* ---- O mês em números ---- */}
+        <div className="metricas">
+          <Metrica rotulo="Entrou" valor={dinheiro(resumo.totalGanho, moeda)} tom="positivo" />
+          <Metrica rotulo="Saiu" valor={dinheiro(resumo.totalGasto, moeda)} />
+          <Metrica
+            rotulo="Guardado"
+            valor={dinheiro(resumo.totalGuardado, moeda)}
+            detalhe="nas metas"
+          />
+          <Metrica
+            rotulo="Sobrou"
+            valor={dinheiro(resumo.sobra, moeda)}
+            tom={resumo.sobra >= 0 ? 'positivo' : 'negativo'}
+          />
         </div>
 
-        {erro && (
+        {/* ---- Limites ---- */}
+        {!semConfiguracao && (
           <div className="cartao">
-            <Aviso tipo="erro">{erro}</Aviso>
+            <div className="cartao__titulo">Limite de gastos</div>
+
+            <BarraDeProgresso
+              rotulo="Do grupo"
+              valor={`${dinheiro(resumo.limites.grupo.gasto, moeda)} de ${dinheiro(resumo.limites.grupo.limite, moeda)}`}
+              percentual={resumo.limites.grupo.percentualNaBarra}
+              nivel={resumo.limites.grupo.nivel}
+              rodapeEsquerda={percentual(resumo.limites.grupo.percentual)}
+              rodapeDireita={
+                resumo.limites.grupo.estourou
+                  ? `${dinheiro(-resumo.limites.grupo.restante, moeda)} acima`
+                  : `${dinheiro(resumo.limites.grupo.restante, moeda)} restantes`
+              }
+            />
+
+            {minhaSituacao && minhaSituacao.limite > 0 && (
+              <div style={{ marginTop: 22 }}>
+                <BarraDeProgresso
+                  rotulo="Seu limite pessoal"
+                  valor={`${dinheiro(minhaSituacao.gasto, moeda)} de ${dinheiro(minhaSituacao.limite, moeda)}`}
+                  percentual={minhaSituacao.percentualNaBarra}
+                  nivel={minhaSituacao.nivel}
+                  rodapeEsquerda={`${percentual(minhaSituacao.percentualDoLimite)} do limite do grupo`}
+                  rodapeDireita={
+                    minhaSituacao.estourou
+                      ? `${dinheiro(-minhaSituacao.restante, moeda)} acima`
+                      : `${dinheiro(minhaSituacao.restante, moeda)} restantes`
+                  }
+                />
+              </div>
+            )}
+
+            {resumo.limites.compartilhado.limite > 0 && (
+              <div style={{ marginTop: 22 }}>
+                <BarraDeProgresso
+                  rotulo="Despesas da casa"
+                  valor={`${dinheiro(resumo.limites.compartilhado.gasto, moeda)} de ${dinheiro(resumo.limites.compartilhado.limite, moeda)}`}
+                  percentual={resumo.limites.compartilhado.percentualNaBarra}
+                  nivel={resumo.limites.compartilhado.nivel}
+                />
+              </div>
+            )}
           </div>
         )}
 
-        <div className="cartao">
-          <div className="cartao__titulo">Dispositivos com acesso</div>
-
-          <ul className="dispositivos">
-            {passkeys.map((chave) => (
-              <li key={chave.id}>
-                <span aria-hidden="true">{chave.com_backup ? '☁️' : '🔐'}</span>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="dispositivos__nome">{chave.apelido}</div>
-                  <div className="dispositivos__detalhe">
-                    Último uso: {formatarData(chave.ultimo_uso_em)}
-                    {chave.com_backup ? ' · sincronizado na sua conta' : ' · só neste aparelho'}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          <form className="formulario" onSubmit={cadastrarDispositivo} style={{ marginTop: '18px' }}>
-            <div className="campo">
-              <label className="campo__rotulo" htmlFor="apelido">
-                Adicionar outro dispositivo
-              </label>
-              <input
-                id="apelido"
-                className="entrada"
-                value={apelido}
-                onChange={(e) => setApelido(e.target.value)}
-                placeholder="Ex.: Meu celular"
-                maxLength={40}
-                disabled={ocupado}
-              />
-              <span className="campo__dica">
-                Abra o Cashapp no aparelho novo e cadastre por lá, ou clique abaixo e escolha
-                &ldquo;usar outro dispositivo&rdquo; para ler um QR code com o celular.
-              </span>
+        {/* ---- Faturas ---- */}
+        {proximasFaturas.length > 0 && (
+          <div className="cartao">
+            <div className="entre" style={{ marginBottom: 14 }}>
+              <div className="cartao__titulo" style={{ margin: 0 }}>
+                Próximas faturas
+              </div>
+              <Link to="/cartoes" className="dispositivos__detalhe">
+                ver todos
+              </Link>
             </div>
 
-            <button type="submit" className="botao" disabled={ocupado}>
-              {ocupado ? 'Aguardando…' : 'Cadastrar este ou outro aparelho'}
-            </button>
-          </form>
-        </div>
-
-        <div className="cartao">
-          <div className="cartao__titulo">Pessoas no grupo</div>
-          <ul className="dispositivos">
-            {perfis.map((p) => (
-              <li key={p.id}>
-                <Avatar perfil={p} tamanho="pequeno" />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="dispositivos__nome">{p.nome}</div>
-                  <div className="dispositivos__detalhe">
-                    {p.papel === 'admin' ? 'Administrador' : 'Membro'}
+            <ul className="lista">
+              {proximasFaturas.slice(0, 3).map((fatura) => (
+                <li key={fatura.codigo}>
+                  <div className="item">
+                    <span className="item__icone" style={{ background: 'var(--superficie-2)' }}>
+                      💳
+                    </span>
+                    <div className="item__texto">
+                      <div className="item__titulo">{fatura.cartao_nome}</div>
+                      <div className="item__subtitulo">
+                        Vence {formatarData(fatura.vencimento)} ·{' '}
+                        {fatura.diasAteVencer === 0
+                          ? 'hoje'
+                          : `em ${pluralizar(fatura.diasAteVencer, 'dia', 'dias')}`}
+                      </div>
+                    </div>
+                    <div className="item__valor">{dinheiro(fatura.total, moeda)}</div>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <p className="campo__dica" style={{ marginTop: '14px' }}>
-            Adicionar outras pessoas exige decidir como dividir o limite de gastos entre elas, e
-            isso depende dos cálculos da Fase 3.
-          </p>
-        </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
-        <div className="linha-botoes" style={{ marginTop: '16px' }}>
-          <button type="button" className="botao botao--fantasma" onClick={sair} disabled={ocupado}>
-            Sair
-          </button>
-        </div>
-      </main>
+        {/* ---- Metas ---- */}
+        {metas.detalhadas.length > 0 && (
+          <div className="cartao">
+            <div className="entre" style={{ marginBottom: 16 }}>
+              <div className="cartao__titulo" style={{ margin: 0 }}>
+                Metas
+              </div>
+              <Link to="/metas" className="dispositivos__detalhe">
+                ver todas
+              </Link>
+            </div>
 
-      <footer className="rodape">
-        Seus dados ficam no seu servidor, criptografados. Nenhuma conexão com terceiros.
-      </footer>
-    </div>
+            <div className="pilha--apertada" style={{ display: 'grid', gap: 18 }}>
+              {metas.detalhadas
+                .filter((d) => !d.meta.concluida)
+                .slice(0, 3)
+                .map(({ meta, prazo }) => {
+                  const progresso = progressoDaMeta(meta);
+                  return (
+                    <BarraDeProgresso
+                      key={meta.id}
+                      rotulo={`${meta.icone ?? '⭐'} ${meta.nome}`}
+                      valor={percentual(progresso.percentual)}
+                      percentual={progresso.percentualNaBarra}
+                      tom={prazo.alcancavel === false ? 'alerta' : 'destaque'}
+                      rodapeEsquerda={`${dinheiro(progresso.acumulado, moeda)} de ${dinheiro(progresso.alvo, moeda)}`}
+                      rodapeDireita={
+                        prazo.dataEstimada ? `previsto ${dataAmigavel(prazo.dataEstimada)}` : ''
+                      }
+                    />
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
+        <Link
+          to="/resumos"
+          className="botao"
+          style={{ textDecoration: 'none', justifyContent: 'center' }}
+        >
+          Ver resumo completo
+        </Link>
+      </div>
+    </>
   );
 }

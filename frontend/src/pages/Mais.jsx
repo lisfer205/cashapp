@@ -1,0 +1,120 @@
+/**
+ * Menu das telas menos frequentes.
+ *
+ * A navegação de baixo cabe cinco itens sem apertar. Cartões,
+ * patrimônio, empréstimos e configurações são telas de consulta
+ * ou de cadastro, não de uso diário — ficam aqui.
+ */
+
+import { Link } from 'react-router-dom';
+
+import Avatar from '../components/Avatar.jsx';
+import TelaCabecalho from '../components/TelaCabecalho.jsx';
+import { dinheiro } from '../lib/formato.js';
+import { totaisDeEmprestimos } from '../lib/emprestimos.js';
+import { hoje as hojeDeVerdade } from '../lib/datas.js';
+import { patrimonioLiquido } from '../lib/patrimonio.js';
+import { cartoesDeCredito, useDados } from '../store/dados.js';
+import { useSessao } from '../store/sessao.js';
+
+export default function Mais() {
+  const estado = useDados();
+  const { sair, ocupado } = useSessao();
+  const hoje = hojeDeVerdade();
+  const moeda = estado.grupo?.moeda ?? 'BRL';
+
+  const emprestimos = totaisDeEmprestimos(estado.emprestimos, hoje);
+  const liquido = patrimonioLiquido(estado.patrimonio, emprestimos, hoje);
+  const cartoes = cartoesDeCredito(estado);
+
+  const itens = [
+    {
+      para: '/cartoes',
+      icone: '💳',
+      rotulo: 'Cartões e formas de pagamento',
+      detalhe:
+        cartoes.length > 0
+          ? `${cartoes.length} ${cartoes.length === 1 ? 'cartão' : 'cartões'}`
+          : 'nenhum cadastrado',
+    },
+    {
+      para: '/patrimonio',
+      icone: '🏦',
+      rotulo: 'Patrimônio',
+      detalhe: dinheiro(liquido.liquido, moeda),
+    },
+    {
+      para: '/emprestimos',
+      icone: '🤝',
+      rotulo: 'Empréstimos',
+      detalhe:
+        emprestimos.aReceber > 0 || emprestimos.aPagar > 0
+          ? `${dinheiro(emprestimos.aReceber, moeda)} a receber`
+          : 'nenhum em aberto',
+    },
+    {
+      para: '/configuracoes',
+      icone: '⚙️',
+      rotulo: 'Configurações',
+      detalhe: 'renda, limites, perfis e backup',
+    },
+  ];
+
+  return (
+    <>
+      <TelaCabecalho titulo="Mais" subtitulo={estado.grupo?.nome} />
+
+      <div className="cartao" style={{ marginBottom: 16 }}>
+        <div className="entre">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+            <Avatar perfil={estado.perfil} tamanho="grande" />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 17, fontWeight: 600 }}>{estado.perfil.nome}</div>
+              <div className="dispositivos__detalhe">
+                {estado.perfil.papel === 'admin' ? 'Administrador' : 'Membro'} ·{' '}
+                {estado.grupo?.nome}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="cartao">
+        <nav className="menu">
+          {itens.map((item) => (
+            <Link key={item.para} to={item.para} className="menu__item">
+              <span className="menu__icone" aria-hidden="true">
+                {item.icone}
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block' }}>{item.rotulo}</span>
+                <span className="dispositivos__detalhe">{item.detalhe}</span>
+              </span>
+              <span className="menu__seta" aria-hidden="true">
+                ›
+              </span>
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      <div style={{ marginTop: 18 }}>
+        <button
+          type="button"
+          className="botao botao--fantasma"
+          onClick={sair}
+          disabled={ocupado}
+          style={{ width: '100%' }}
+        >
+          Sair
+        </button>
+      </div>
+
+      <p className="rodape">
+        Seus dados ficam no seu servidor, criptografados.
+        <br />
+        Nenhuma conexão com serviços de terceiros.
+      </p>
+    </>
+  );
+}

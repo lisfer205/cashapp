@@ -739,6 +739,88 @@ await teste('membro nao muda a configuracao', async () => {
 });
 
 // ===============================================================
+// Backup
+// ===============================================================
+
+console.log('\nBackup');
+
+await teste('recusa arquivo que nao e backup do Cashapp', async () => {
+  const { status, dados } = await chamar('/api/backup/importar', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { qualquer: 'coisa' },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'backup_invalido', 'codigo do erro');
+});
+
+await teste('recusa backup de versao incompativel', async () => {
+  const { status, dados } = await chamar('/api/backup/importar', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { aplicativo: 'cashapp', versao: 99 },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'versao_incompativel', 'codigo do erro');
+});
+
+await teste('membro nao importa backup', async () => {
+  const { status } = await chamar('/api/backup/importar', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: { aplicativo: 'cashapp', versao: 1 },
+  });
+
+  conferirIgual(status, 403, 'status');
+});
+
+await teste('importar substitui os dados e recria perfil que sumiu', async () => {
+  const perfilFantasma = '11111111-2222-3333-4444-555555555555';
+
+  const { status, dados } = await chamar('/api/backup/importar', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      aplicativo: 'cashapp',
+      versao: 1,
+      grupo: { nome: 'Casa Restaurada', moeda: 'BRL', configuracoes_versionadas: [] },
+      perfis: [{ id: perfilFantasma, nome: 'Alguem Antigo', papel: 'membro', ativo: true }],
+      categorias: [{ id: 'cat-x', nome: 'Importada', icone: 'X', cor: '#2a78d6' }],
+      formas_pagamento: [],
+      lancamentos: [
+        { id: 'l-x', tipo: 'despesa', valor: 1234, data: '2026-01-05', descricao: 'Antigo', perfil_id: perfilFantasma },
+      ],
+      metas: [],
+      patrimonio: [],
+      emprestimos: [],
+    },
+  });
+
+  conferirIgual(status, 200, 'status');
+  conferirIgual(dados.perfisRecriados, 1, 'perfis recriados');
+  conferirIgual(dados.totais.lancamentos, 1, 'lancamentos importados');
+
+  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
+
+  conferirIgual(depois.grupo.nome, 'Casa Restaurada', 'nome do grupo');
+  conferirIgual(depois.lancamentos.length, 1, 'os dados antigos deveriam ter sido substituidos');
+  conferirIgual(depois.categorias.length, 1, 'categorias substituidas');
+  conferir(
+    depois.perfis.some((p) => p.id === perfilFantasma),
+    'o perfil do backup deveria ter sido recriado',
+  );
+});
+
+await teste('o grupo vizinho nao foi tocado pela importacao', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: adminVizinho });
+
+  conferirIgual(dados.grupo.nome, 'Casa Vizinha', 'nome do grupo vizinho');
+  conferir(dados.categorias.length >= 16, 'as categorias do vizinho deveriam continuar la');
+});
+
+// ===============================================================
 // Perfis
 // ===============================================================
 

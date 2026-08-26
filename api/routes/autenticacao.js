@@ -17,9 +17,11 @@
 import {
   atualizarBanco,
   criarPasskey,
+  grupoPorId,
   lerBanco,
   passkeyPorId,
   passkeysDoPerfil,
+  perfilPorConvite,
   perfilPorId,
   perfisDoGrupo,
   temAlgumaPasskey,
@@ -31,6 +33,7 @@ import {
   conferirLogin,
   conferirRegistro,
   gerarOpcoesDeLogin,
+  gerarOpcoesDeReautenticacao,
   gerarOpcoesDeRegistro,
 } from '../lib/passkey.js';
 import {
@@ -41,6 +44,7 @@ import {
   limparDesafio,
   lerDesafio,
 } from '../lib/sessao.js';
+import { permissoesEfetivas } from '../lib/permissoes.js';
 import { corpoObjeto, texto } from '../lib/validacao.js';
 
 /**
@@ -64,6 +68,7 @@ function resumoDePerfil(perfil) {
     avatar_cor: perfil.avatar_cor,
     papel: perfil.papel,
     ativo: perfil.ativo,
+    permissoes: permissoesEfetivas(perfil),
   };
 }
 
@@ -107,12 +112,83 @@ export function registrarRotasDeAutenticacao(roteador) {
   });
 
   // -------------------------------------------------------------
+  // Entrar pela primeira vez, com um convite
+  //
+  // Sem isto, uma pessoa que o administrador acabou de cadastrar
+  // abre o app e nao tem como se identificar: o perfil existe,
+  // mas nao existe caminho para ela criar a passkey dela.
+  // -------------------------------------------------------------
+  roteador.post('/api/auth/convite', async (req, res) => {
+    conferirLimite(req);
+
+    const corpo = corpoObjeto(await lerCorpoJson(req));
+    const codigo = texto(corpo.codigo, 'o código do convite', { min: 8, max: 40 });
+
+    const banco = await lerBanco();
+    const perfil = perfilPorConvite(banco, codigo);
+
+    // Mensagem unica para codigo errado, vencido e ja usado:
+    // distinguir os tres ajudaria quem estivesse tentando adivinhar.
+    if (!perfil) {
+      throw new ErroHttp(
+        400,
+        'Convite inválido, expirado ou já utilizado. Peça um novo a quem administra o grupo.',
+        'convite_invalido',
+      );
+    }
+
+    const grupo = grupoPorId(banco, perfil.grupo_id);
+    const opcoes = await gerarOpcoesDeRegistro(banco, perfil, grupo);
+
+    guardarDesafio(res, {
+      desafio: opcoes.challenge,
+      tipo: 'registro',
+      perfilId: perfil.id,
+      viaConvite: true,
+    });
+
+    responderJson(res, 200, {
+      perfil: { nome: perfil.nome },
+      grupo: { nome: grupo.nome },
+      opcoes,
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Reconfirmar a identidade de quem ja esta logado
+  //
+  // Usado antes de operacao sem volta. Estar logado prova que
+  // voce entrou algum dia; isto prova que e voce, agora.
+  // -------------------------------------------------------------
+  roteador.post('/api/auth/reautenticar/opcoes', async (req, res) => {
+    const { perfil, banco } = await exigirSessao(req);
+    const minhas = passkeysDoPerfil(banco, perfil.id);
+
+    if (minhas.length === 0) {
+      throw new ErroHttp(
+        400,
+        'Você não tem nenhum dispositivo cadastrado para confirmar.',
+        'sem_passkey',
+      );
+    }
+
+    const opcoes = await gerarOpcoesDeReautenticacao(minhas);
+    guardarDesafio(res, {
+      desafio: opcoes.challenge,
+      tipo: 'reautenticacao',
+      perfilId: perfil.id,
+    });
+
+    responderJson(res, 200, { opcoes });
+  });
+
+  // -------------------------------------------------------------
   // Conferir e salvar a passkey recem-criada
   // -------------------------------------------------------------
   roteador.post('/api/auth/registro/verificar', async (req, res) => {
     conferirLimite(req);
 
-    const { desafio, perfilId } = lerDesafio(req, 'registro');
+    const { desafio, perfilId, viaConvite } = lerDesafio(req, 'registro');
     const corpo = corpoObjeto(await lerCorpoJson(req));
     const resposta = corpoObjeto(corpo.resposta);
     const apelidoEscolhido = texto(corpo.apelido, 'o nome do dispositivo', {
@@ -132,19 +208,42 @@ export function registrarRotasDeAutenticacao(roteador) {
      *
      *   - qualquer um, enquanto o servidor nao tiver NENHUMA
      *     passkey (e a janela do primeiro acesso)
-     *   - depois disso, so o proprio dono, ja autenticado
+     *   - quem apresentou um convite valido, e so no perfil
+     *     daquele convite
+     *   - fora isso, o proprio dono, ja autenticado, adicionando
+     *     mais um aparelho
      *
-     * Sem essa segunda regra, alguem que descobrisse o endereco do
+     * Sem essas regras, alguem que descobrisse o endereco do
      * servidor poderia cadastrar a propria digital num perfil.
      */
     if (temAlgumaPasskey(banco)) {
-      const sessao = await exigirSessao(req);
-      if (sessao.perfil.id !== perfil.id) {
-        throw new ErroHttp(
-          403,
-          'Você só pode cadastrar dispositivos no seu próprio perfil.',
-          'sem_permissao',
-        );
+      if (viaConvite) {
+        // O cookie do desafio ja prova que o codigo estava certo
+        // quando o pedido comecou. Conferimos de novo aqui porque
+        // entre uma coisa e outra o convite pode ter sido
+        // revogado, ou a pessoa pode ter cadastrado por outro
+        // caminho.
+        const aindaVale =
+          perfil.convite &&
+          perfil.convite.expira_em > new Date().toISOString() &&
+          passkeysDoPerfil(banco, perfil.id).length === 0;
+
+        if (!aindaVale) {
+          throw new ErroHttp(
+            400,
+            'Este convite não vale mais. Peça um novo a quem administra o grupo.',
+            'convite_invalido',
+          );
+        }
+      } else {
+        const sessao = await exigirSessao(req);
+        if (sessao.perfil.id !== perfil.id) {
+          throw new ErroHttp(
+            403,
+            'Você só pode cadastrar dispositivos no seu próprio perfil.',
+            'sem_permissao',
+          );
+        }
       }
     }
 
@@ -187,6 +286,10 @@ export function registrarRotasDeAutenticacao(roteador) {
         comBackup: credentialBackedUp,
         apelido: apelidoEscolhido ?? apelidarDispositivo(transportes, credentialDeviceType),
       });
+
+      // Convite e de uso unico: cumpriu o papel, sai do arquivo.
+      const registro = perfilPorId(b, perfil.id);
+      if (registro?.convite) registro.convite = null;
     });
 
     limparDesafio(res);

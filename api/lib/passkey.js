@@ -108,6 +108,31 @@ export async function gerarOpcoesDeLogin() {
 }
 
 /**
+ * Desafio para reconfirmar quem ja esta logado.
+ *
+ * Usado antes de operacao sem volta — hoje, a transferencia da
+ * administracao. Estar logado prova que voce entrou algum dia;
+ * isto prova que e voce, agora, com o dedo no leitor.
+ *
+ * Diferente do login, aqui passamos allowCredentials: so as
+ * passkeys DESTA pessoa servem. Sem isso, outra pessoa do grupo
+ * com acesso ao mesmo aparelho poderia confirmar no lugar dela.
+ *
+ * @param {object[]} passkeysDoPerfil
+ */
+export async function gerarOpcoesDeReautenticacao(passkeysDoPerfil) {
+  return generateAuthenticationOptions({
+    rpID: config.passkey.rpId,
+    allowCredentials: passkeysDoPerfil.map((k) => ({
+      id: k.id,
+      transports: k.transportes,
+    })),
+    // Aqui a digital nao e opcional: e o ponto da confirmacao.
+    userVerification: 'required',
+  });
+}
+
+/**
  * Confere a assinatura de entrada contra a chave publica salva.
  *
  * @param {object} resposta  o JSON devolvido pelo navegador

@@ -13,6 +13,7 @@
  * ===============================================================
  */
 
+import { CHAVES_DE_TIPO, usosPadrao, usosPossiveis } from './formas.js';
 import { ErroHttp } from './http.js';
 import {
   booleano,
@@ -31,16 +32,10 @@ import {
 /** Teto de seguranca: R$ 1 bilhao, em centavos. */
 const VALOR_MAXIMO = 100_000_000_000;
 
-export const TIPOS_DE_PAGAMENTO = [
-  'cartao_credito',
-  'cartao_debito',
-  'pix',
-  'dinheiro',
-  'vale_refeicao',
-  'vale_alimentacao',
-];
+export const TIPOS_DE_PAGAMENTO = CHAVES_DE_TIPO;
 
 export const BANDEIRAS = ['visa', 'mastercard', 'elo', 'amex', 'hipercard', 'outro'];
+export const TIPOS_DE_CATEGORIA = ['despesa', 'receita'];
 export const NATUREZAS = ['essencial', 'desejo', 'investimento'];
 export const TIPOS_DE_META = ['sonho', 'reserva_emergencia', 'despesa_anual'];
 export const DIRECOES_DE_EMPRESTIMO = ['emprestei', 'peguei_emprestado'];
@@ -106,23 +101,61 @@ export function validarLancamento(bruto, { estado, perfisIds }) {
       })()
     : null;
 
+  const tipo = opcao(dados.tipo, 'o tipo do lançamento', ['despesa', 'receita']);
+
+  const categoriaId = referencia(dados.categoria_id, 'a categoria', idsDe(estado.categorias), {
+    obrigatorio: false,
+  });
+
+  // Categoria de receita nao serve para despesa, e vice-versa.
+  if (categoriaId) {
+    const categoria = (estado.categorias ?? []).find((c) => c.id === categoriaId);
+    const tipoDaCategoria = categoria?.tipo ?? 'despesa';
+
+    if (tipoDaCategoria !== tipo) {
+      throw new ErroHttp(
+        400,
+        `Esta categoria é de ${tipoDaCategoria}, e o lançamento é de ${tipo}.`,
+        'categoria_de_outro_tipo',
+      );
+    }
+  }
+
+  const formaId = referencia(
+    dados.forma_pagamento_id,
+    tipo === 'receita' ? 'a forma de recebimento' : 'a forma de pagamento',
+    idsDe(estado.formas_pagamento),
+    { obrigatorio: false },
+  );
+
+  // Nao se recebe salario por cartao de credito.
+  if (formaId) {
+    const forma = (estado.formas_pagamento ?? []).find((f) => f.id === formaId);
+    const usoNecessario = tipo === 'receita' ? 'recebimento' : 'pagamento';
+    const usos = forma?.usos ?? usosPadrao(forma?.tipo);
+
+    if (!usos.includes(usoNecessario)) {
+      throw new ErroHttp(
+        400,
+        `"${forma?.nome ?? 'Esta forma'}" não está marcada para ${
+          usoNecessario === 'recebimento' ? 'receber' : 'pagar'
+        }.`,
+        'forma_sem_uso',
+      );
+    }
+  }
+
   return {
-    tipo: opcao(dados.tipo, 'o tipo do lançamento', ['despesa', 'receita']),
+    tipo,
     // Valor sempre positivo: o sinal fica no campo "tipo".
     valor: inteiro(dados.valor, 'o valor', { min: 1, max: VALOR_MAXIMO }),
     data: dataIso(dados.data, 'a data'),
     descricao: texto(dados.descricao, 'a descrição', { min: 1, max: 120 }),
     perfil_id: referencia(dados.perfil_id, 'o perfil', perfisIds),
-    categoria_id: referencia(dados.categoria_id, 'a categoria', idsDe(estado.categorias), {
-      obrigatorio: false,
-    }),
-    forma_pagamento_id: referencia(
-      dados.forma_pagamento_id,
-      'a forma de pagamento',
-      idsDe(estado.formas_pagamento),
-      { obrigatorio: false },
-    ),
-    compartilhado: booleano(dados.compartilhado, false),
+    categoria_id: categoriaId,
+    forma_pagamento_id: formaId,
+    // Receita nao se divide entre limites: ela entra inteira.
+    compartilhado: tipo === 'despesa' ? booleano(dados.compartilhado, false) : false,
     parcelas,
     recorrente,
     observacao: texto(dados.observacao, 'a observação', { max: 500, obrigatorio: false }),
@@ -135,12 +168,19 @@ export function validarLancamento(bruto, { estado, perfisIds }) {
 
 export function validarCategoria(bruto) {
   const dados = corpoObjeto(bruto);
+  const tipo = opcao(dados.tipo, 'o tipo da categoria', TIPOS_DE_CATEGORIA, 'despesa');
 
   return {
+    tipo,
     nome: texto(dados.nome, 'o nome da categoria', { min: 1, max: 40 }),
     icone: texto(dados.icone, 'o ícone', { max: 8, obrigatorio: false }) ?? '📌',
     cor: corHex(dados.cor, 'a cor', '#7b8794'),
-    natureza: opcao(dados.natureza, 'a natureza', NATUREZAS, 'desejo'),
+    /**
+     * Natureza (essencial / desejo / investimento) so existe em
+     * despesa — e o que alimenta a regra 50/30/20. Classificar
+     * um salario como "desejo" nao significa nada.
+     */
+    natureza: tipo === 'receita' ? null : opcao(dados.natureza, 'a natureza', NATUREZAS, 'desejo'),
     ordem: inteiro(dados.ordem, 'a ordem', { min: 0, max: 999, padrao: 999 }),
   };
 }
@@ -153,9 +193,24 @@ export function validarFormaPagamento(bruto, { estado, perfisIds }) {
   const dados = corpoObjeto(bruto);
   const tipo = opcao(dados.tipo, 'o tipo', TIPOS_DE_PAGAMENTO);
 
+  /**
+   * Para que esta forma serve: pagar, receber, ou os dois.
+   *
+   * O que da para marcar depende do tipo — cartao de credito so
+   * aceita "pagamento", porque ninguem recebe salario por cartao
+   * de credito. Marcacao vazia ou fora do permitido cai no padrao
+   * do tipo, em vez de deixar uma forma que nao serve para nada.
+   */
+  const permitidos = usosPossiveis(tipo);
+  const pedidos = lista(dados.usos, 'os usos', { max: 2 }).filter((uso) =>
+    permitidos.includes(uso),
+  );
+  const usos = pedidos.length > 0 ? [...new Set(pedidos)] : usosPadrao(tipo);
+
   const comum = {
     tipo,
     nome: texto(dados.nome, 'o nome', { min: 1, max: 40 }),
+    usos,
     perfil_dono_id: referencia(dados.perfil_dono_id, 'o dono', perfisIds, { obrigatorio: false }),
     ativo: booleano(dados.ativo, true),
   };
@@ -447,12 +502,19 @@ export function validarGrupo(bruto) {
   };
 }
 
+/**
+ * Note que "papel" NAO vem daqui.
+ *
+ * O grupo tem um administrador so, e virar administrador acontece
+ * apenas pela transferencia — que exige confirmacao por passkey.
+ * Se o papel fosse um campo comum de formulario, bastaria uma
+ * requisicao para se promover.
+ */
 export function validarPerfil(bruto) {
   const dados = corpoObjeto(bruto);
 
   return {
     nome: texto(dados.nome, 'o nome', { min: 2, max: 40 }),
-    avatar_cor: corHex(dados.avatar_cor, 'a cor', '#0d7a56'),
-    papel: opcao(dados.papel, 'o papel', ['admin', 'membro'], 'membro'),
+    avatar_cor: corHex(dados.avatar_cor, 'a cor', '#2a78d6'),
   };
 }

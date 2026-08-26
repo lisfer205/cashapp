@@ -23,16 +23,17 @@ import { randomUUID } from 'node:crypto';
 
 import { atualizarEstado, lerEstado, perfisDoGrupo } from './bd.js';
 import { ErroHttp, lerCorpoJson, responderJson } from './http.js';
-import { exigirAdmin, exigirSessao } from './sessao.js';
+import { pode } from './permissoes.js';
+import { exigirPermissao, exigirSessao } from './sessao.js';
 
 /**
  * Monta o contexto usado pelos validadores.
  *
  * @param {import('node:http').IncomingMessage} req
- * @param {{admin?: boolean}} [opcoes]
+ * @param {{permissao?: string}} [opcoes]
  */
-export async function contextoDoGrupo(req, { admin = false } = {}) {
-  const sessao = admin ? await exigirAdmin(req) : await exigirSessao(req);
+export async function contextoDoGrupo(req, { permissao } = {}) {
+  const sessao = permissao ? await exigirPermissao(req, permissao) : await exigirSessao(req);
   const estado = await lerEstado(sessao.grupo.id);
 
   // Perfis inativos continuam valendo como referencia: um
@@ -67,9 +68,9 @@ function acharOuFalhar(colecao, id, nomeAmigavel) {
  *   chave: string,
  *   nomeAmigavel: string,
  *   validar: (bruto: object, contexto: object) => object,
- *   somenteAdmin?: boolean,
- *   apenasProprioPerfil?: boolean,
- *   aoCriar?: (item: object, contexto: object) => void,
+ *   permissao?: string,
+ *   permissaoParaOutros?: string,
+ *   permissaoParaEditarAlheio?: string,
  *   camposIniciais?: (contexto: object) => object
  * }} opcoes
  */
@@ -79,35 +80,49 @@ export function registrarColecao(roteador, opcoes) {
     chave,
     nomeAmigavel,
     validar,
-    somenteAdmin = false,
-    apenasProprioPerfil = false,
+    permissao,
+    permissaoParaOutros,
+    permissaoParaEditarAlheio,
     camposIniciais,
   } = opcoes;
 
   /**
-   * Membro so mexe nos proprios lancamentos.
+   * Registrar em nome de outra pessoa e uma permissao a parte.
    *
-   * Sem isso, qualquer pessoa do grupo poderia registrar gastos
-   * em nome de outra — e o limite individual perderia o sentido.
+   * Sem isso, qualquer um do grupo lancaria gastos no perfil
+   * alheio — e o limite individual perderia o sentido.
    */
-  function conferirDono(item, sessao) {
-    if (!apenasProprioPerfil) return;
-    if (sessao.perfil.papel === 'admin') return;
+  function conferirCriacaoParaOutro(item, sessao) {
+    if (!permissaoParaOutros) return;
     if (item.perfil_id === sessao.perfil.id) return;
+    if (pode(sessao.perfil, permissaoParaOutros)) return;
 
     throw new ErroHttp(
       403,
-      `Você só pode mexer nos seus próprios registros.`,
+      'Você não tem permissão para registrar em nome de outra pessoa.',
+      'sem_permissao',
+    );
+  }
+
+  /** Mexer no registro de outra pessoa e outra permissao. */
+  function conferirEdicaoAlheia(existente, sessao) {
+    if (!permissaoParaEditarAlheio) return;
+    if (existente.perfil_id === sessao.perfil.id) return;
+    if (pode(sessao.perfil, permissaoParaEditarAlheio)) return;
+
+    throw new ErroHttp(
+      403,
+      'Você não tem permissão para mexer no registro de outra pessoa.',
       'sem_permissao',
     );
   }
 
   // ---- Criar ----
   roteador.post(caminho, async (req, res) => {
-    const contexto = await contextoDoGrupo(req, { admin: somenteAdmin });
+    const contexto = await contextoDoGrupo(req, { permissao });
     const dados = validar(await lerCorpoJson(req), contexto);
 
-    conferirDono(dados, contexto.sessao);
+    conferirCriacaoParaOutro(dados, contexto.sessao);
 
     const agora = new Date().toISOString();
     const item = {
@@ -131,13 +146,15 @@ export function registrarColecao(roteador, opcoes) {
 
   // ---- Editar ----
   roteador.patch(`${caminho}/:id`, async (req, res, { parametros }) => {
-    const contexto = await contextoDoGrupo(req, { admin: somenteAdmin });
+    const contexto = await contextoDoGrupo(req, { permissao });
     const existente = acharOuFalhar(contexto.estado[chave], parametros.id, nomeAmigavel);
 
-    conferirDono(existente, contexto.sessao);
+    conferirEdicaoAlheia(existente, contexto.sessao);
 
     const dados = validar(await lerCorpoJson(req), contexto);
-    conferirDono(dados, contexto.sessao);
+    // Nao da para "mover" um registro para outra pessoa sem ter a
+    // permissao de registrar em nome dela.
+    conferirCriacaoParaOutro(dados, contexto.sessao);
 
     let atualizado;
 
@@ -155,10 +172,10 @@ export function registrarColecao(roteador, opcoes) {
 
   // ---- Arquivar ----
   roteador.delete(`${caminho}/:id`, async (req, res, { parametros }) => {
-    const contexto = await contextoDoGrupo(req, { admin: somenteAdmin });
+    const contexto = await contextoDoGrupo(req, { permissao });
     const existente = acharOuFalhar(contexto.estado[chave], parametros.id, nomeAmigavel);
 
-    conferirDono(existente, contexto.sessao);
+    conferirEdicaoAlheia(existente, contexto.sessao);
 
     let arquivado;
 

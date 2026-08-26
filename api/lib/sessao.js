@@ -24,6 +24,7 @@ import { grupoPorId, lerBanco, perfilPorId } from './bd.js';
 import { iguaisEmTempoConstante } from './cripto.js';
 import { config } from './config.js';
 import { ErroHttp } from './http.js';
+import { PERMISSOES, pode } from './permissoes.js';
 
 const ARQUIVO_SEGREDO = 'secret';
 
@@ -232,6 +233,33 @@ export async function exigirAdmin(req) {
   return sessao;
 }
 
+/**
+ * Exige uma permissao especifica.
+ *
+ * Este e o portao de verdade. Esconder um item do menu resolve a
+ * experiencia, mas quem digitar o endereco na barra chega la do
+ * mesmo jeito — quem barra e esta funcao, no servidor.
+ *
+ * @param {import('node:http').IncomingMessage} req
+ * @param {string} chave  uma chave de lib/permissoes.js
+ */
+export async function exigirPermissao(req, chave) {
+  const sessao = await exigirSessao(req);
+
+  if (!pode(sessao.perfil, chave)) {
+    const info = PERMISSOES[chave];
+    throw new ErroHttp(
+      403,
+      info
+        ? `Você não tem permissão para: ${info.rotulo.toLowerCase()}.`
+        : 'Você não tem permissão para fazer isso.',
+      'sem_permissao',
+    );
+  }
+
+  return sessao;
+}
+
 // ---------------------------------------------------------------
 // Desafio do WebAuthn
 //
@@ -241,11 +269,16 @@ export async function exigirAdmin(req) {
 // nao vaza memoria, sobrevive a reinicio e nao da para forjar.
 // ---------------------------------------------------------------
 
-export function guardarDesafio(res, { desafio, tipo, perfilId = null }) {
+export function guardarDesafio(res, { desafio, tipo, perfilId = null, viaConvite = false }) {
   const token = assinar({
     d: desafio,
     t: tipo,
     pid: perfilId,
+    // Marca que este cadastro veio de um convite. E o que permite
+    // uma pessoa nova cadastrar a passkey dela sem ter sessao —
+    // e SO ela, porque o servidor assinou este cookie depois de
+    // conferir o codigo.
+    conv: viaConvite,
     exp: daquiASegundos(SEGUNDOS_DE_DESAFIO),
   });
 
@@ -256,7 +289,7 @@ export function guardarDesafio(res, { desafio, tipo, perfilId = null }) {
  * Recupera o desafio guardado, conferindo se e do tipo esperado.
  *
  * @param {import('node:http').IncomingMessage} req
- * @param {'registro'|'login'} tipoEsperado
+ * @param {'registro'|'login'|'reautenticacao'} tipoEsperado
  */
 export function lerDesafio(req, tipoEsperado) {
   const carga = abrir(cookiesDe(req)[COOKIE_DESAFIO]);
@@ -269,7 +302,7 @@ export function lerDesafio(req, tipoEsperado) {
     );
   }
 
-  return { desafio: carga.d, perfilId: carga.pid };
+  return { desafio: carga.d, perfilId: carga.pid, viaConvite: carga.conv === true };
 }
 
 export function limparDesafio(res) {

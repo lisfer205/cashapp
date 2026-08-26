@@ -19,10 +19,12 @@
  * ===============================================================
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { atualizar, ler } from './armazenamento.js';
 import { CATEGORIAS_PADRAO, CORES_DE_AVATAR } from './categorias-padrao.js';
+import { usosPadrao } from './formas.js';
+import { permissoesPadrao } from './permissoes.js';
 
 const ARQUIVO_BD = 'db.json';
 const VERSAO_BD = 1;
@@ -42,10 +44,30 @@ function bancoVazio() {
   };
 }
 
+/**
+ * Ajusta dados gravados por versoes anteriores do app.
+ *
+ * Roda na LEITURA, e nao num script de migracao separado. Duas
+ * razoes: nao existe uma janela de manutencao num app que roda no
+ * servidor de casa de alguem, e assim um arquivo restaurado de um
+ * backup antigo tambem se ajusta sozinho.
+ *
+ * Precisa ser idempotente: roda em toda leitura.
+ */
+function normalizarBanco(banco) {
+  for (const perfil of banco.perfis ?? []) {
+    // Perfis criados antes das permissoes granulares.
+    if (perfil.papel !== 'admin' && !perfil.permissoes) {
+      perfil.permissoes = permissoesPadrao();
+    }
+  }
+  return banco;
+}
+
 /** Le o banco inteiro. Devolve a estrutura vazia se ainda nao existe. */
 export async function lerBanco() {
   const conteudo = await ler(ARQUIVO_BD);
-  return conteudo ?? bancoVazio();
+  return normalizarBanco(conteudo ?? bancoVazio());
 }
 
 /**
@@ -57,7 +79,7 @@ export async function lerBanco() {
  */
 export async function atualizarBanco(alterar) {
   return atualizar(ARQUIVO_BD, async (atual) => {
-    const banco = atual ?? bancoVazio();
+    const banco = normalizarBanco(atual ?? bancoVazio());
     await alterar(banco);
     return banco;
   });
@@ -85,14 +107,35 @@ function estadoVazio(grupoId) {
   };
 }
 
+/**
+ * Ajusta dados financeiros gravados por versoes anteriores.
+ * Idempotente, pelo mesmo motivo de normalizarBanco().
+ */
+function normalizarEstado(estado) {
+  for (const categoria of estado.categorias ?? []) {
+    // Antes de existir categoria de receita, tudo era despesa.
+    if (!categoria.tipo) categoria.tipo = 'despesa';
+    if (categoria.tipo === 'receita') categoria.natureza = null;
+  }
+
+  for (const forma of estado.formas_pagamento ?? []) {
+    // Antes, toda forma servia so para pagar.
+    if (!Array.isArray(forma.usos) || forma.usos.length === 0) {
+      forma.usos = usosPadrao(forma.tipo);
+    }
+  }
+
+  return estado;
+}
+
 export async function lerEstado(grupoId) {
   const conteudo = await ler(nomeDoEstado(grupoId));
-  return conteudo ?? estadoVazio(grupoId);
+  return normalizarEstado(conteudo ?? estadoVazio(grupoId));
 }
 
 export async function atualizarEstado(grupoId, alterar) {
   return atualizar(nomeDoEstado(grupoId), async (atual) => {
-    const estado = atual ?? estadoVazio(grupoId);
+    const estado = normalizarEstado(atual ?? estadoVazio(grupoId));
     await alterar(estado);
     return estado;
   });
@@ -162,7 +205,7 @@ export function criarGrupo(banco, { nome, moeda }) {
  * Cria um perfil (uma pessoa dentro do grupo).
  * Precisa ser chamado dentro de atualizarBanco().
  */
-export function criarPerfil(banco, { grupoId, nome, avatarCor, papel }) {
+export function criarPerfil(banco, { grupoId, nome, avatarCor, papel, permissoes }) {
   const usadas = banco.perfis.filter((p) => p.grupo_id === grupoId).length;
 
   const perfil = {
@@ -171,6 +214,11 @@ export function criarPerfil(banco, { grupoId, nome, avatarCor, papel }) {
     nome,
     avatar_cor: avatarCor ?? CORES_DE_AVATAR[usadas % CORES_DE_AVATAR.length],
     papel,
+    // Administrador nao guarda permissoes: ele pode tudo por
+    // definicao (ver lib/permissoes.js).
+    permissoes: papel === 'admin' ? null : (permissoes ?? permissoesPadrao()),
+    // Preenchido quando o admin gera um convite para esta pessoa.
+    convite: null,
     // Perfil nunca e apagado, so desativado. Apagar corromperia
     // todo resumo antigo em que ele aparece.
     ativo: true,
@@ -226,9 +274,69 @@ export async function prepararEstadoInicial(grupoId) {
       grupo_id: grupoId,
       ...categoria,
       ordem,
-      arquivada: false,
+      arquivado: false,
     }));
   });
 }
 
-export { CORES_DE_AVATAR };
+// ---------------------------------------------------------------
+// Convites
+//
+// Uma pessoa nova precisa de um caminho para cadastrar a propria
+// passkey. Sem convite, ela abre o app e nao tem como se
+// identificar — o perfil existe, mas ninguem consegue entrar
+// nele.
+//
+// O codigo e guardado como HASH. Se alguem ler o arquivo de
+// dados, encontra a impressao digital do convite, e nao o convite.
+// ---------------------------------------------------------------
+
+/** Quanto tempo um convite vale. */
+const HORAS_DE_CONVITE = 72;
+
+/** Alfabeto sem caracteres que se confundem lidos em voz alta. */
+const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Gera um codigo curto, do tipo que da para ditar por telefone. */
+export function gerarCodigoDeConvite() {
+  const bytes = randomBytes(12);
+  const letras = [...bytes].map((b) => ALFABETO[b % ALFABETO.length]);
+  // Formato XXXX-XXXX-XXXX
+  return `${letras.slice(0, 4).join('')}-${letras.slice(4, 8).join('')}-${letras.slice(8, 12).join('')}`;
+}
+
+export function hashDoConvite(codigo) {
+  return createHash('sha256').update(codigo.trim().toUpperCase()).digest('base64');
+}
+
+/** Monta o registro que fica gravado no perfil. */
+export function montarConvite(codigo, criadoPorPerfilId) {
+  return {
+    hash: hashDoConvite(codigo),
+    criado_em: new Date().toISOString(),
+    expira_em: new Date(Date.now() + HORAS_DE_CONVITE * 3600_000).toISOString(),
+    criado_por_perfil_id: criadoPorPerfilId,
+  };
+}
+
+/** Acha o perfil de um codigo, se ele ainda valer. */
+export function perfilPorConvite(banco, codigo) {
+  if (typeof codigo !== 'string' || codigo.trim().length < 8) return null;
+
+  const hash = hashDoConvite(codigo);
+  const agora = new Date().toISOString();
+
+  return (
+    banco.perfis.find(
+      (perfil) =>
+        perfil.convite?.hash === hash &&
+        perfil.convite.expira_em > agora &&
+        perfil.ativo &&
+        // Convite serve para o primeiro acesso. Quem ja tem
+        // passkey entra pela porta normal.
+        !banco.passkeys.some((k) => k.perfil_id === perfil.id),
+    ) ?? null
+  );
+}
+
+export { CORES_DE_AVATAR, HORAS_DE_CONVITE };

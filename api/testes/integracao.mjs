@@ -779,9 +779,13 @@ await teste('membro nao importa backup', async () => {
 await teste('importar substitui os dados e recria perfil que sumiu', async () => {
   const perfilFantasma = '11111111-2222-3333-4444-555555555555';
 
+  // Importado no grupo VIZINHO de proposito. A importacao apaga
+  // tudo, e o grupo principal ainda e usado pelos testes
+  // seguintes — alem de assim provarmos que um grupo nao
+  // atropela o outro.
   const { status, dados } = await chamar('/api/backup/importar', {
     metodo: 'POST',
-    perfil: admin,
+    perfil: adminVizinho,
     corpo: {
       aplicativo: 'cashapp',
       versao: 1,
@@ -802,7 +806,7 @@ await teste('importar substitui os dados e recria perfil que sumiu', async () =>
   conferirIgual(dados.perfisRecriados, 1, 'perfis recriados');
   conferirIgual(dados.totais.lancamentos, 1, 'lancamentos importados');
 
-  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
+  const { dados: depois } = await chamar('/api/dados', { perfil: adminVizinho });
 
   conferirIgual(depois.grupo.nome, 'Casa Restaurada', 'nome do grupo');
   conferirIgual(depois.lancamentos.length, 1, 'os dados antigos deveriam ter sido substituidos');
@@ -813,11 +817,248 @@ await teste('importar substitui os dados e recria perfil que sumiu', async () =>
   );
 });
 
-await teste('o grupo vizinho nao foi tocado pela importacao', async () => {
-  const { dados } = await chamar('/api/dados', { perfil: adminVizinho });
+await teste('a importacao de um grupo nao encosta no outro', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
 
-  conferirIgual(dados.grupo.nome, 'Casa Vizinha', 'nome do grupo vizinho');
-  conferir(dados.categorias.length >= 16, 'as categorias do vizinho deveriam continuar la');
+  conferirIgual(dados.grupo.nome, 'Casa de Teste', 'nome do grupo principal');
+  conferir(dados.categorias.length >= 20, 'as categorias do grupo principal deveriam continuar la');
+  conferir(dados.lancamentos.length > 1, 'os lancamentos do grupo principal deveriam continuar la');
+});
+
+// ===============================================================
+// Permissoes
+// ===============================================================
+
+console.log('\nPermissoes');
+
+/** Liga ou desliga permissoes do membro. */
+async function definirPermissoes(mudancas) {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const atual = dados.perfis.find((p) => p.id === membro.id).permissoes;
+
+  return chamar(`/api/perfis/${membro.id}/permissoes`, {
+    metodo: 'PATCH',
+    perfil: admin,
+    corpo: { permissoes: { ...atual, ...mudancas } },
+  });
+}
+
+await teste('membro nasce sem permissao de gerenciar metas', async () => {
+  const { status } = await chamar('/api/metas', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: { nome: 'Nao deveria', valor_alvo: 1000, perfis_participantes: 'todos' },
+  });
+
+  conferirIgual(status, 403, 'status');
+});
+
+await teste('conceder a permissao libera a acao', async () => {
+  const concessao = await definirPermissoes({ gerenciar_metas: true });
+  conferirIgual(concessao.status, 200, 'status ao conceder');
+
+  const { status } = await chamar('/api/metas', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: { nome: 'Meta do membro', valor_alvo: 100000, perfis_participantes: 'todos' },
+  });
+
+  conferirIgual(status, 201, 'status ao criar a meta');
+});
+
+await teste('revogar a permissao bloqueia de novo', async () => {
+  await definirPermissoes({ gerenciar_metas: false });
+
+  const { status } = await chamar('/api/metas', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: { nome: 'Nao deveria', valor_alvo: 1000, perfis_participantes: 'todos' },
+  });
+
+  conferirIgual(status, 403, 'status');
+});
+
+await teste('sem permissao de ver, o dado NAO sai do servidor', async () => {
+  const comPermissao = await chamar('/api/dados', { perfil: membro });
+  conferir(comPermissao.dados.patrimonio.length > 0, 'deveria enxergar o patrimonio agora');
+
+  await definirPermissoes({ ver_patrimonio: false });
+
+  const semPermissao = await chamar('/api/dados', { perfil: membro });
+  conferirIgual(semPermissao.dados.patrimonio.length, 0, 'patrimonio deveria vir vazio');
+
+  // E o admin continua enxergando tudo.
+  const doAdmin = await chamar('/api/dados', { perfil: admin });
+  conferir(doAdmin.dados.patrimonio.length > 0, 'o admin deveria continuar vendo');
+
+  await definirPermissoes({ ver_patrimonio: true });
+});
+
+await teste('sem ver lancamentos alheios, so vem os proprios', async () => {
+  await definirPermissoes({ ver_lancamentos_alheios: false });
+
+  const { dados } = await chamar('/api/dados', { perfil: membro });
+  const deOutros = dados.lancamentos.filter((l) => l.perfil_id !== membro.id);
+
+  conferirIgual(deOutros.length, 0, 'nao deveria vir lancamento de outra pessoa');
+  conferir(dados.lancamentos.length > 0, 'os proprios deveriam continuar vindo');
+
+  await definirPermissoes({ ver_lancamentos_alheios: true });
+});
+
+await teste('exportar backup depende de permissao', async () => {
+  const semPermissao = await chamar('/api/backup', { perfil: membro });
+  conferirIgual(semPermissao.status, 403, 'status sem permissao');
+
+  await definirPermissoes({ exportar_backup: true });
+
+  const comPermissao = await chamar('/api/backup', { perfil: membro });
+  conferirIgual(comPermissao.status, 200, 'status com permissao');
+  conferirIgual(comPermissao.dados.aplicativo, 'cashapp', 'formato do arquivo');
+});
+
+await teste('membro nao concede permissoes, nem para si mesmo', async () => {
+  const { status } = await chamar(`/api/perfis/${membro.id}/permissoes`, {
+    metodo: 'PATCH',
+    perfil: membro,
+    corpo: { permissoes: { configurar_orcamento: true } },
+  });
+
+  conferirIgual(status, 403, 'status');
+});
+
+await teste('nao da para marcar permissao no administrador', async () => {
+  const { status, dados } = await chamar(`/api/perfis/${admin.id}/permissoes`, {
+    metodo: 'PATCH',
+    perfil: admin,
+    corpo: { permissoes: { lancar_proprio: false } },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'admin_nao_tem_permissoes', 'codigo do erro');
+});
+
+await teste('chave desconhecida vinda do navegador e ignorada', async () => {
+  const { status, dados } = await chamar(`/api/perfis/${membro.id}/permissoes`, {
+    metodo: 'PATCH',
+    perfil: admin,
+    corpo: { permissoes: { virar_admin: true, lancar_proprio: true } },
+  });
+
+  conferirIgual(status, 200, 'status');
+  conferir(!('virar_admin' in dados.item.permissoes), 'a chave inventada nao deveria entrar');
+});
+
+// ===============================================================
+// Categorias por tipo e formas por uso
+// ===============================================================
+
+console.log('\nCategorias por tipo e formas por uso');
+
+await teste('o grupo nasce com categorias de despesa e de receita', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+
+  const despesas = dados.categorias.filter((c) => c.tipo === 'despesa');
+  const receitas = dados.categorias.filter((c) => c.tipo === 'receita');
+
+  conferir(despesas.length >= 10, 'deveria haver categorias de despesa');
+  conferir(receitas.length >= 10, 'deveria haver categorias de receita');
+  conferir(
+    receitas.every((c) => c.natureza === null),
+    'categoria de receita nao tem natureza',
+  );
+});
+
+await teste('categoria de receita nao serve para despesa', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const deReceita = dados.categorias.find((c) => c.tipo === 'receita');
+
+  const { status, dados: erro } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 1000,
+      data: '2026-08-20',
+      descricao: 'Errado',
+      perfil_id: admin.id,
+      categoria_id: deReceita.id,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(erro.erro.codigo, 'categoria_de_outro_tipo', 'codigo do erro');
+});
+
+await teste('nao se recebe salario por cartao de credito', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const cartao = dados.formas_pagamento.find((f) => f.tipo === 'cartao_credito');
+  const categoriaDeReceita = dados.categorias.find((c) => c.tipo === 'receita');
+
+  conferir(
+    !cartao.usos.includes('recebimento'),
+    'cartao de credito nao deveria servir para receber',
+  );
+
+  const { status, dados: erro } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'receita',
+      valor: 500000,
+      data: '2026-08-01',
+      descricao: 'Salario',
+      perfil_id: admin.id,
+      categoria_id: categoriaDeReceita.id,
+      forma_pagamento_id: cartao.id,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(erro.erro.codigo, 'forma_sem_uso', 'codigo do erro');
+});
+
+await teste('conta corrente serve para pagar e receber', async () => {
+  const criacao = await chamar('/api/formas-pagamento', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { tipo: 'conta_corrente', nome: 'Conta do Itau', banco: 'Itau' },
+  });
+
+  conferirIgual(criacao.status, 201, 'status');
+  conferirIgual(criacao.dados.item.usos.length, 2, 'deveria nascer marcada para os dois usos');
+
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const categoriaDeReceita = dados.categorias.find((c) => c.tipo === 'receita');
+
+  const lancamento = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'receita',
+      valor: 500000,
+      data: '2026-08-01',
+      descricao: 'Salario',
+      perfil_id: admin.id,
+      categoria_id: categoriaDeReceita.id,
+      forma_pagamento_id: criacao.dados.item.id,
+    },
+  });
+
+  conferirIgual(lancamento.status, 201, 'status do lancamento de receita');
+});
+
+await teste('marcacao de uso invalida cai no padrao do tipo', async () => {
+  // Debito so serve para pagar. Pedir "recebimento" nao pode
+  // criar uma forma que nao serve para nada.
+  const { status, dados } = await chamar('/api/formas-pagamento', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { tipo: 'cartao_debito', nome: 'Debito do Itau', usos: ['recebimento'] },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.usos.join(','), 'pagamento', 'usos');
 });
 
 // ===============================================================
@@ -826,37 +1067,104 @@ await teste('o grupo vizinho nao foi tocado pela importacao', async () => {
 
 console.log('\nPerfis');
 
-await teste('admin cria perfil', async () => {
+let conviteDaTerceira;
+let terceiraId;
+
+await teste('admin cria perfil e recebe um convite', async () => {
   const { status, dados } = await chamar('/api/perfis', {
     metodo: 'POST',
     perfil: admin,
-    corpo: { nome: 'Terceira pessoa', papel: 'membro', avatar_cor: '#2f6fb0' },
+    corpo: { nome: 'Terceira pessoa', avatar_cor: '#2a78d6' },
   });
 
   conferirIgual(status, 201, 'status');
   conferirIgual(dados.item.nome, 'Terceira pessoa', 'nome');
+  // Perfil novo nunca nasce administrador.
+  conferirIgual(dados.item.papel, 'membro', 'papel');
+  conferir(dados.convite?.codigo?.length >= 12, 'deveria ter vindo um codigo de convite');
+
+  conviteDaTerceira = dados.convite.codigo;
+  terceiraId = dados.item.id;
 });
 
-await teste('desativar perfil nao apaga', async () => {
-  const { dados: tudo } = await chamar('/api/dados', { perfil: admin });
-  const alvo = tudo.perfis.find((p) => p.nome === 'Terceira pessoa');
+await teste('o codigo do convite nao fica gravado em texto', async () => {
+  // O que fica no arquivo e o hash. Conferimos indiretamente: o
+  // resumo do perfil so diz que ha convite pendente, sem o codigo.
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const terceira = dados.perfis.find((p) => p.id === terceiraId);
 
-  const { status, dados } = await chamar(`/api/perfis/${alvo.id}`, {
-    metodo: 'DELETE',
-    perfil: admin,
+  conferirIgual(terceira.convite_pendente, true, 'convite pendente');
+  conferir(!JSON.stringify(terceira).includes(conviteDaTerceira), 'o codigo nao deveria aparecer');
+});
+
+await teste('convite valido abre o cadastro de passkey', async () => {
+  const { status, dados } = await chamar('/api/auth/convite', {
+    metodo: 'POST',
+    corpo: { codigo: conviteDaTerceira },
   });
 
   conferirIgual(status, 200, 'status');
-  conferirIgual(dados.item.ativo, false, 'ativo');
-
-  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
-  conferir(
-    depois.perfis.some((p) => p.id === alvo.id),
-    'o perfil deveria continuar existindo, so que inativo',
-  );
+  conferirIgual(dados.perfil.nome, 'Terceira pessoa', 'nome do perfil');
+  conferir(dados.opcoes?.challenge, 'deveria ter vindo um desafio');
 });
 
-await teste('nao da para desativar o proprio perfil', async () => {
+await teste('convite errado e recusado', async () => {
+  const { status, dados } = await chamar('/api/auth/convite', {
+    metodo: 'POST',
+    corpo: { codigo: 'XXXX-XXXX-XXXX' },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'convite_invalido', 'codigo do erro');
+});
+
+await teste('membro nao gera convite', async () => {
+  const { status } = await chamar(`/api/perfis/${terceiraId}/convite`, {
+    metodo: 'POST',
+    perfil: membro,
+  });
+
+  conferirIgual(status, 403, 'status');
+});
+
+await teste('nao da para se promover a admin pelo formulario de perfil', async () => {
+  // O campo "papel" nao existe mais no corpo aceito. Mandar
+  // assim mesmo nao pode ter efeito nenhum.
+  await chamar(`/api/perfis/${membro.id}`, {
+    metodo: 'PATCH',
+    perfil: admin,
+    corpo: { nome: 'Membro', avatar_cor: '#2a78d6', papel: 'admin' },
+  });
+
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const alvo = dados.perfis.find((p) => p.id === membro.id);
+
+  conferirIgual(alvo.papel, 'membro', 'papel');
+});
+
+await teste('transferir a administracao exige confirmacao por passkey', async () => {
+  // Sem o desafio de reautenticacao guardado, a rota recusa.
+  const { status, dados } = await chamar(`/api/perfis/${membro.id}/transferir-admin`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { resposta: { id: 'qualquer' } },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'desafio_invalido', 'codigo do erro');
+});
+
+await teste('membro nao transfere a administracao', async () => {
+  const { status } = await chamar(`/api/perfis/${admin.id}/transferir-admin`, {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: { resposta: {} },
+  });
+
+  conferirIgual(status, 403, 'status');
+});
+
+await teste('nao da para desativar o administrador', async () => {
   const { status, dados } = await chamar(`/api/perfis/${admin.id}`, {
     metodo: 'DELETE',
     perfil: admin,
@@ -866,27 +1174,32 @@ await teste('nao da para desativar o proprio perfil', async () => {
   conferirIgual(dados.erro.codigo, 'nao_pode_se_desativar', 'codigo do erro');
 });
 
-await teste('nao da para ficar sem nenhum administrador', async () => {
-  // O membro vira admin, e depois tentamos derrubar os dois.
-  await chamar(`/api/perfis/${membro.id}`, {
-    metodo: 'PATCH',
+await teste('desativar perfil nao apaga', async () => {
+  const { status, dados } = await chamar(`/api/perfis/${terceiraId}`, {
+    metodo: 'DELETE',
     perfil: admin,
-    corpo: { nome: 'Membro', papel: 'admin', avatar_cor: '#0d7a56' },
   });
 
-  const { dados: banco } = await chamar('/api/dados', { perfil: admin });
-  const outrosAdmins = banco.perfis.filter((p) => p.papel === 'admin' && p.ativo);
-  conferir(outrosAdmins.length >= 2, 'deveria haver dois admins agora');
+  conferirIgual(status, 200, 'status');
+  conferirIgual(dados.item.ativo, false, 'ativo');
 
-  // Derruba um: permitido, porque ainda sobra outro.
-  const primeiro = await chamar(`/api/perfis/${membro.id}`, { metodo: 'DELETE', perfil: admin });
-  conferirIgual(primeiro.status, 200, 'status ao desativar o segundo admin');
+  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
+  conferir(
+    depois.perfis.some((p) => p.id === terceiraId),
+    'o perfil deveria continuar existindo, so que inativo',
+  );
 });
 
 await teste('perfil desativado perde o acesso na hora', async () => {
-  // O cookie do membro foi assinado com a versao de sessao antiga.
-  const { status } = await chamar('/api/dados', { perfil: membro });
-  conferirIgual(status, 401, 'status');
+  // Desativar incrementa versao_sessao, e o cookie assinado com a
+  // versao antiga deixa de valer.
+  const antes = await chamar('/api/dados', { perfil: membro });
+  conferirIgual(antes.status, 200, 'status antes de desativar');
+
+  await chamar(`/api/perfis/${membro.id}`, { metodo: 'DELETE', perfil: admin });
+
+  const depois = await chamar('/api/dados', { perfil: membro });
+  conferirIgual(depois.status, 401, 'status depois de desativar');
 });
 
 // ===============================================================

@@ -2,19 +2,24 @@
  * ===============================================================
  * Categorias que todo grupo novo ja nasce tendo
  *
- * O usuario pode renomear, trocar cor, criar e arquivar categorias
- * depois. Isto aqui e so um ponto de partida util, para ninguem
- * precisar cadastrar dezesseis categorias antes de lancar o
- * primeiro cafe.
+ * Separadas por tipo: categoria de despesa nao aparece num
+ * lancamento de receita e vice-versa. Misturar as duas faz a
+ * lista do formulario ficar com o dobro do tamanho, metade dela
+ * sem sentido para o que a pessoa esta lancando.
  *
- * O campo "natureza" e o que alimenta a regra 50/30/20:
- *   essencial     — o que voce paga mesmo num mes ruim
- *   desejo        — o que melhora a vida, mas da para cortar
- *   investimento  — o que vira patrimonio ou reserva
+ * Tudo aqui e ponto de partida: da para renomear, trocar cor,
+ * criar e arquivar depois.
  * ===============================================================
  */
 
-export const CATEGORIAS_PADRAO = [
+/**
+ * O campo "natureza" so existe em despesa — e o que alimenta a
+ * regra 50/30/20:
+ *   essencial     — o que voce paga mesmo num mes ruim
+ *   desejo        — o que melhora a vida, mas da para cortar
+ *   investimento  — o que vira patrimonio ou reserva
+ */
+export const CATEGORIAS_DE_DESPESA = [
   // ---- Essenciais ----
   { nome: 'Moradia', icone: '🏠', cor: '#4f7cac', natureza: 'essencial' },
   { nome: 'Alimentação / Mercado', icone: '🛒', cor: '#3f9d6d', natureza: 'essencial' },
@@ -34,6 +39,30 @@ export const CATEGORIAS_PADRAO = [
   { nome: 'Estética', icone: '💇', cor: '#c05c9a', natureza: 'desejo' },
   { nome: 'Presentes', icone: '🎁', cor: '#c0603f', natureza: 'desejo' },
   { nome: 'Doações', icone: '🤝', cor: '#4f9c8c', natureza: 'desejo' },
+];
+
+/** Receita nao tem natureza: dinheiro que entra nao e gasto. */
+export const CATEGORIAS_DE_RECEITA = [
+  { nome: 'Salário', icone: '💼', cor: '#3f9d6d' },
+  { nome: 'Bônus / PLR', icone: '🎯', cor: '#4f9c8c' },
+  { nome: 'Décimo terceiro', icone: '🗓️', cor: '#4f7cac' },
+  { nome: 'Férias', icone: '🏖️', cor: '#3f95c4' },
+  { nome: 'Renda extra / freelance', icone: '🛠️', cor: '#c99a3f' },
+  { nome: 'Vale-refeição', icone: '🍽️', cor: '#c47b3f' },
+  { nome: 'Vale-alimentação', icone: '🛒', cor: '#3f8fa0' },
+  { nome: 'Rendimento de investimentos', icone: '📈', cor: '#7a5ea8' },
+  { nome: 'Aluguel recebido', icone: '🏠', cor: '#5a6b8c' },
+  { nome: 'Reembolso', icone: '💸', cor: '#6b6fb0' },
+  { nome: 'Venda de item', icone: '🏷️', cor: '#a1743f' },
+  { nome: 'Restituição de imposto', icone: '🧾', cor: '#7b8794' },
+  { nome: 'Pensão / auxílio', icone: '🤝', cor: '#b05a8f' },
+  { nome: 'Presente', icone: '🎁', cor: '#c0603f' },
+];
+
+/** As duas listas juntas, ja com o tipo marcado. */
+export const CATEGORIAS_PADRAO = [
+  ...CATEGORIAS_DE_DESPESA.map((c) => ({ ...c, tipo: 'despesa' })),
+  ...CATEGORIAS_DE_RECEITA.map((c) => ({ ...c, tipo: 'receita', natureza: null })),
 ];
 
 /**

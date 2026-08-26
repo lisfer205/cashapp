@@ -20,10 +20,14 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  HORAS_DE_CONVITE,
   atualizarBanco,
   atualizarEstado,
   criarPerfil,
+  gerarCodigoDeConvite,
+  lerBanco,
   lerEstado,
+  montarConvite,
   perfilPorId,
   perfisDoGrupo,
 } from '../lib/bd.js';
@@ -42,18 +46,41 @@ import {
   validarPatrimonio,
   validarPerfil,
 } from '../lib/entidades.js';
+import { catalogoDeFormas } from '../lib/formas.js';
 import { ErroHttp, lerCorpoJson, responderJson } from '../lib/http.js';
-import { exigirAdmin, exigirSessao } from '../lib/sessao.js';
+import {
+  catalogoParaTela,
+  permissoesEfetivas,
+  pode,
+  sanearPermissoes,
+} from '../lib/permissoes.js';
+import { conferirLogin } from '../lib/passkey.js';
+import {
+  exigirAdmin,
+  exigirPermissao,
+  exigirSessao,
+  lerDesafio,
+  limparDesafio,
+} from '../lib/sessao.js';
 import { codigoMoeda, corpoObjeto, lista } from '../lib/validacao.js';
 
-/** Campos do perfil que saem para o frontend. */
-function resumoDePerfil(perfil) {
+/**
+ * Campos do perfil que saem para o frontend.
+ *
+ * As permissoes de OUTRA pessoa so saem para o administrador. Uma
+ * pessoa comum ve as proprias (que vem em "permissoes", na
+ * resposta de /api/dados) e nada alem disso.
+ */
+function resumoDePerfil(perfil, { incluirPermissoes = false } = {}) {
   return {
     id: perfil.id,
     nome: perfil.nome,
     avatar_cor: perfil.avatar_cor,
     papel: perfil.papel,
     ativo: perfil.ativo,
+    // Serve para a tela avisar que o convite dela ainda nao foi usado.
+    convite_pendente: Boolean(perfil.convite),
+    ...(incluirPermissoes ? { permissoes: permissoesEfetivas(perfil) } : {}),
   };
 }
 
@@ -66,6 +93,19 @@ export function registrarRotasDeDados(roteador) {
     const { perfil, grupo, banco } = await exigirSessao(req);
     const estado = await lerEstado(grupo.id);
 
+    const minhas = permissoesEfetivas(perfil);
+
+    /**
+     * O que a pessoa nao pode ver simplesmente NAO SAI daqui.
+     *
+     * Esconder a aba no menu resolve a experiencia; e este filtro
+     * que resolve a seguranca. Mandar tudo e deixar a tela
+     * decidir o que mostrar seria proteger com cortina.
+     */
+    const lancamentos = minhas.ver_lancamentos_alheios
+      ? (estado.lancamentos ?? [])
+      : (estado.lancamentos ?? []).filter((l) => l.perfil_id === perfil.id);
+
     responderJson(res, 200, {
       grupo: {
         id: grupo.id,
@@ -73,14 +113,23 @@ export function registrarRotasDeDados(roteador) {
         moeda: grupo.moeda,
         configuracoes_versionadas: grupo.configuracoes_versionadas ?? [],
       },
-      perfil: resumoDePerfil(perfil),
-      perfis: perfisDoGrupo(banco, grupo.id, { incluirInativos: true }).map(resumoDePerfil),
+      perfil: resumoDePerfil(perfil, { incluirPermissoes: true }),
+      perfis: perfisDoGrupo(banco, grupo.id, { incluirInativos: true }).map((p) =>
+        resumoDePerfil(p, { incluirPermissoes: perfil.papel === 'admin' || p.id === perfil.id }),
+      ),
+
+      /** As permissoes de quem esta pedindo, ja resolvidas. */
+      permissoes: minhas,
+      /** O catalogo, para a tela nao manter uma copia que sai do lugar. */
+      catalogoDePermissoes: catalogoParaTela(),
+      catalogoDeFormas: catalogoDeFormas(),
+
       categorias: estado.categorias ?? [],
       formas_pagamento: estado.formas_pagamento ?? [],
-      lancamentos: estado.lancamentos ?? [],
+      lancamentos,
       metas: estado.metas ?? [],
-      patrimonio: estado.patrimonio ?? [],
-      emprestimos: estado.emprestimos ?? [],
+      patrimonio: minhas.ver_patrimonio ? (estado.patrimonio ?? []) : [],
+      emprestimos: minhas.ver_emprestimos ? (estado.emprestimos ?? []) : [],
     });
   });
 
@@ -89,15 +138,18 @@ export function registrarRotasDeDados(roteador) {
   // =============================================================
 
   /**
-   * Lancamentos: a unica colecao que membro comum pode alterar —
-   * e apenas os proprios, conforme o papel descrito no briefing.
+   * Lancamentos tem tres permissoes distintas, porque sao tres
+   * coisas diferentes: registrar o proprio gasto, registrar em
+   * nome de outra pessoa, e mexer no registro alheio.
    */
   registrarColecao(roteador, {
     caminho: '/api/lancamentos',
     chave: 'lancamentos',
     nomeAmigavel: 'O lançamento',
     validar: validarLancamento,
-    apenasProprioPerfil: true,
+    permissao: 'lancar_proprio',
+    permissaoParaOutros: 'lancar_por_outros',
+    permissaoParaEditarAlheio: 'editar_lancamento_alheio',
   });
 
   registrarColecao(roteador, {
@@ -105,7 +157,7 @@ export function registrarRotasDeDados(roteador) {
     chave: 'categorias',
     nomeAmigavel: 'A categoria',
     validar: validarCategoria,
-    somenteAdmin: true,
+    permissao: 'gerenciar_categorias',
   });
 
   registrarColecao(roteador, {
@@ -113,7 +165,7 @@ export function registrarRotasDeDados(roteador) {
     chave: 'formas_pagamento',
     nomeAmigavel: 'A forma de pagamento',
     validar: validarFormaPagamento,
-    somenteAdmin: true,
+    permissao: 'gerenciar_formas',
   });
 
   registrarColecao(roteador, {
@@ -121,7 +173,7 @@ export function registrarRotasDeDados(roteador) {
     chave: 'metas',
     nomeAmigavel: 'A meta',
     validar: validarMeta,
-    somenteAdmin: true,
+    permissao: 'gerenciar_metas',
     camposIniciais: () => ({ historico_aportes: [] }),
   });
 
@@ -130,7 +182,7 @@ export function registrarRotasDeDados(roteador) {
     chave: 'patrimonio',
     nomeAmigavel: 'O bem',
     validar: validarPatrimonio,
-    somenteAdmin: true,
+    permissao: 'gerenciar_patrimonio',
     camposIniciais: () => ({ historico_valores: [], aportes: [] }),
   });
 
@@ -139,7 +191,7 @@ export function registrarRotasDeDados(roteador) {
     chave: 'emprestimos',
     nomeAmigavel: 'O empréstimo',
     validar: validarEmprestimo,
-    somenteAdmin: true,
+    permissao: 'gerenciar_emprestimos',
     camposIniciais: () => ({ pagamentos: [], status: 'pendente' }),
   });
 
@@ -160,7 +212,7 @@ export function registrarRotasDeDados(roteador) {
    * deixar meia compra registrada.
    */
   roteador.post('/api/lancamentos/lote', async (req, res) => {
-    const contexto = await contextoDoGrupo(req);
+    const contexto = await contextoDoGrupo(req, { permissao: 'lancar_proprio' });
     const corpo = corpoObjeto(await lerCorpoJson(req));
     const brutos = lista(corpo.lancamentos, 'os lançamentos', { max: 120, obrigatorio: true });
 
@@ -169,12 +221,12 @@ export function registrarRotasDeDados(roteador) {
     }
 
     const agora = new Date().toISOString();
-    const ehAdmin = contexto.sessao.perfil.papel === 'admin';
+    const podeLancarPorOutros = pode(contexto.sessao.perfil, 'lancar_por_outros');
 
     const itens = brutos.map((bruto) => {
       const dados = validarLancamento(bruto, contexto);
 
-      if (!ehAdmin && dados.perfil_id !== contexto.sessao.perfil.id) {
+      if (!podeLancarPorOutros && dados.perfil_id !== contexto.sessao.perfil.id) {
         throw new ErroHttp(
           403,
           'Você só pode registrar lançamentos no seu próprio perfil.',
@@ -209,7 +261,7 @@ export function registrarRotasDeDados(roteador) {
   // =============================================================
 
   roteador.post('/api/metas/:id/aportes', async (req, res, { parametros }) => {
-    const contexto = await contextoDoGrupo(req);
+    const contexto = await contextoDoGrupo(req, { permissao: 'gerenciar_metas' });
     const aporte = validarAporte(await lerCorpoJson(req), contexto);
 
     let meta;
@@ -231,7 +283,7 @@ export function registrarRotasDeDados(roteador) {
   });
 
   roteador.post('/api/patrimonio/:id/avaliacoes', async (req, res, { parametros }) => {
-    const contexto = await contextoDoGrupo(req, { admin: true });
+    const contexto = await contextoDoGrupo(req, { permissao: 'gerenciar_patrimonio' });
     const avaliacao = validarAvaliacao(await lerCorpoJson(req));
 
     let bem;
@@ -253,7 +305,7 @@ export function registrarRotasDeDados(roteador) {
   });
 
   roteador.post('/api/emprestimos/:id/pagamentos', async (req, res, { parametros }) => {
-    const contexto = await contextoDoGrupo(req, { admin: true });
+    const contexto = await contextoDoGrupo(req, { permissao: 'gerenciar_emprestimos' });
     const pagamento = validarPagamento(await lerCorpoJson(req));
 
     let emprestimo;
@@ -287,7 +339,7 @@ export function registrarRotasDeDados(roteador) {
    * na data que ele esta calculando.
    */
   roteador.post('/api/configuracoes', async (req, res) => {
-    const contexto = await contextoDoGrupo(req, { admin: true });
+    const contexto = await contextoDoGrupo(req, { permissao: 'configurar_orcamento' });
     const versao = validarConfigVersion(await lerCorpoJson(req), contexto);
 
     const nova = {
@@ -311,6 +363,45 @@ export function registrarRotasDeDados(roteador) {
   // =============================================================
   // Backup
   // =============================================================
+
+  /**
+   * Monta o arquivo de backup.
+   *
+   * Vem do servidor, e não montado pela tela a partir do que ela
+   * tem em memória — quem não pode ver o patrimônio recebe a
+   * lista vazia em /api/dados, e um backup montado no navegador
+   * sairia incompleto sem ninguém perceber.
+   */
+  roteador.get('/api/backup', async (req, res) => {
+    const { grupo, banco } = await exigirPermissao(req, 'exportar_backup');
+    const estado = await lerEstado(grupo.id);
+
+    responderJson(res, 200, {
+      aplicativo: 'cashapp',
+      versao: 1,
+      exportado_em: new Date().toISOString(),
+      grupo: {
+        nome: grupo.nome,
+        moeda: grupo.moeda,
+        configuracoes_versionadas: grupo.configuracoes_versionadas ?? [],
+      },
+      // Sem passkeys: elas são do aparelho, não do backup.
+      perfis: perfisDoGrupo(banco, grupo.id, { incluirInativos: true }).map((p) => ({
+        id: p.id,
+        nome: p.nome,
+        avatar_cor: p.avatar_cor,
+        papel: p.papel,
+        ativo: p.ativo,
+        permissoes: p.permissoes ?? null,
+      })),
+      categorias: estado.categorias ?? [],
+      formas_pagamento: estado.formas_pagamento ?? [],
+      lancamentos: estado.lancamentos ?? [],
+      metas: estado.metas ?? [],
+      patrimonio: estado.patrimonio ?? [],
+      emprestimos: estado.emprestimos ?? [],
+    });
+  });
 
   /**
    * Restaura um backup exportado pelo próprio app.
@@ -411,7 +502,7 @@ export function registrarRotasDeDados(roteador) {
   // =============================================================
 
   roteador.patch('/api/grupo', async (req, res) => {
-    const { grupo: grupoDaSessao } = await exigirAdmin(req);
+    const { grupo: grupoDaSessao } = await exigirPermissao(req, 'configurar_orcamento');
     const dados = validarGrupo(await lerCorpoJson(req));
 
     let atualizado;
@@ -427,10 +518,20 @@ export function registrarRotasDeDados(roteador) {
     responderJson(res, 200, { item: atualizado });
   });
 
+  /**
+   * Cria um perfil e ja devolve o codigo de convite.
+   *
+   * O codigo aparece UMA vez, aqui. Depois disso so fica gravado
+   * o hash dele — se a pessoa perder, o caminho e gerar outro, e
+   * nao recuperar o antigo.
+   */
   roteador.post('/api/perfis', async (req, res) => {
-    const { grupo } = await exigirAdmin(req);
-    const dados = validarPerfil(await lerCorpoJson(req));
+    const { grupo, perfil: quemPediu } = await exigirPermissao(req, 'gerenciar_perfis');
+    const corpo = corpoObjeto(await lerCorpoJson(req));
+    const dados = validarPerfil(corpo);
+    const permissoes = sanearPermissoes(corpo.permissoes);
 
+    const codigo = gerarCodigoDeConvite();
     let novo;
 
     await atualizarBanco((banco) => {
@@ -446,15 +547,56 @@ export function registrarRotasDeDados(roteador) {
         grupoId: grupo.id,
         nome: dados.nome,
         avatarCor: dados.avatar_cor,
-        papel: dados.papel,
+        // Perfil novo nunca nasce administrador. Virar admin
+        // acontece so pela transferencia, com confirmacao.
+        papel: 'membro',
+        permissoes,
       });
+
+      novo.convite = montarConvite(codigo, quemPediu.id);
     });
 
-    responderJson(res, 201, { item: resumoDePerfil(novo) });
+    responderJson(res, 201, {
+      item: resumoDePerfil(novo, { incluirPermissoes: true }),
+      convite: { codigo, expira_em: novo.convite.expira_em, horas: HORAS_DE_CONVITE },
+    });
+  });
+
+  /** Gera um convite novo (o anterior deixa de valer). */
+  roteador.post('/api/perfis/:id/convite', async (req, res, { parametros }) => {
+    const sessao = await exigirPermissao(req, 'gerenciar_perfis');
+    const codigo = gerarCodigoDeConvite();
+
+    let alvo;
+
+    await atualizarBanco((banco) => {
+      const perfil = perfilPorId(banco, parametros.id);
+
+      if (!perfil || perfil.grupo_id !== sessao.grupo.id) {
+        throw new ErroHttp(404, 'Perfil não encontrado.', 'nao_encontrado');
+      }
+
+      const jaTemPasskey = banco.passkeys.some((k) => k.perfil_id === perfil.id);
+      if (jaTemPasskey) {
+        throw new ErroHttp(
+          400,
+          'Esta pessoa já cadastrou o acesso dela. Convite serve só para o primeiro acesso.',
+          'ja_tem_acesso',
+        );
+      }
+
+      perfil.convite = montarConvite(codigo, sessao.perfil.id);
+      alvo = perfil;
+    });
+
+    responderJson(res, 201, {
+      item: resumoDePerfil(alvo),
+      convite: { codigo, expira_em: alvo.convite.expira_em, horas: HORAS_DE_CONVITE },
+    });
   });
 
   roteador.patch('/api/perfis/:id', async (req, res, { parametros }) => {
-    const sessao = await exigirAdmin(req);
+    const sessao = await exigirPermissao(req, 'gerenciar_perfis');
     const dados = validarPerfil(await lerCorpoJson(req));
 
     let atualizado;
@@ -466,16 +608,128 @@ export function registrarRotasDeDados(roteador) {
         throw new ErroHttp(404, 'Perfil não encontrado.', 'nao_encontrado');
       }
 
-      Object.assign(perfil, {
-        nome: dados.nome,
-        avatar_cor: dados.avatar_cor,
-        papel: dados.papel,
-      });
-
+      // Nome e cor. O papel nao passa por aqui de proposito.
+      Object.assign(perfil, { nome: dados.nome, avatar_cor: dados.avatar_cor });
       atualizado = perfil;
     });
 
     responderJson(res, 200, { item: resumoDePerfil(atualizado) });
+  });
+
+  /**
+   * Conceder permissoes — exclusivo do administrador.
+   *
+   * Nao e uma permissao concedivel: se fosse, alguem com ela
+   * poderia se dar todas as outras, e o controle nao valeria nada.
+   */
+  roteador.patch('/api/perfis/:id/permissoes', async (req, res, { parametros }) => {
+    const sessao = await exigirAdmin(req);
+    const corpo = corpoObjeto(await lerCorpoJson(req));
+    const permissoes = sanearPermissoes(corpo.permissoes);
+
+    let atualizado;
+
+    await atualizarBanco((banco) => {
+      const perfil = perfilPorId(banco, parametros.id);
+
+      if (!perfil || perfil.grupo_id !== sessao.grupo.id) {
+        throw new ErroHttp(404, 'Perfil não encontrado.', 'nao_encontrado');
+      }
+
+      if (perfil.papel === 'admin') {
+        throw new ErroHttp(
+          400,
+          'O administrador já pode tudo — não há o que marcar ou desmarcar.',
+          'admin_nao_tem_permissoes',
+        );
+      }
+
+      perfil.permissoes = permissoes;
+      atualizado = perfil;
+    });
+
+    responderJson(res, 200, { item: resumoDePerfil(atualizado, { incluirPermissoes: true }) });
+  });
+
+  /**
+   * Transfere a administracao.
+   *
+   * Operacao sem volta pelo app: quem transfere deixa de ser
+   * administrador na hora, e so o novo administrador pode
+   * devolver. Por isso duas travas:
+   *
+   *   1. exige a passkey de novo, aqui e agora — nao basta estar
+   *      logado, e nao basta um clique
+   *   2. existe uma saida pelo servidor, em api/scripts/, para o
+   *      caso de a outra pessoa sumir com o acesso
+   */
+  roteador.post('/api/perfis/:id/transferir-admin', async (req, res, { parametros }) => {
+    const sessao = await exigirAdmin(req);
+    const { desafio, perfilId } = lerDesafio(req, 'reautenticacao');
+
+    if (perfilId !== sessao.perfil.id) {
+      throw new ErroHttp(400, 'A confirmação não pertence a você.', 'desafio_invalido');
+    }
+
+    const corpo = corpoObjeto(await lerCorpoJson(req));
+    const resposta = corpoObjeto(corpo.resposta);
+
+    const banco = await lerBanco();
+    const passkey = banco.passkeys.find((k) => k.id === resposta.id);
+
+    // A passkey precisa ser de quem esta transferindo.
+    if (!passkey || passkey.perfil_id !== sessao.perfil.id) {
+      throw new ErroHttp(401, 'Não foi possível confirmar sua identidade.', 'confirmacao_invalida');
+    }
+
+    let resultado;
+    try {
+      resultado = await conferirLogin(resposta, passkey, desafio);
+    } catch {
+      throw new ErroHttp(401, 'Não foi possível confirmar sua identidade.', 'confirmacao_invalida');
+    }
+
+    if (!resultado.verified) {
+      throw new ErroHttp(401, 'Não foi possível confirmar sua identidade.', 'confirmacao_invalida');
+    }
+
+    let novoAdmin;
+
+    await atualizarBanco((b) => {
+      const alvo = perfilPorId(b, parametros.id);
+
+      if (!alvo || alvo.grupo_id !== sessao.grupo.id || !alvo.ativo) {
+        throw new ErroHttp(404, 'Perfil não encontrado.', 'nao_encontrado');
+      }
+      if (alvo.id === sessao.perfil.id) {
+        throw new ErroHttp(400, 'Você já é o administrador.', 'ja_e_admin');
+      }
+      if (!b.passkeys.some((k) => k.perfil_id === alvo.id)) {
+        throw new ErroHttp(
+          400,
+          'Essa pessoa ainda não cadastrou o acesso dela. Ela precisa entrar pelo menos uma vez antes de virar administradora.',
+          'sem_acesso_ainda',
+        );
+      }
+
+      const anterior = perfilPorId(b, sessao.perfil.id);
+
+      // Um administrador por grupo: o bastão passa, não duplica.
+      anterior.papel = 'membro';
+      anterior.permissoes = permissoesEfetivas(anterior);
+
+      alvo.papel = 'admin';
+      alvo.permissoes = null;
+
+      novoAdmin = alvo;
+    });
+
+    limparDesafio(res);
+
+    responderJson(res, 200, {
+      item: resumoDePerfil(novoAdmin),
+      aviso: 'Você deixou de ser administrador deste grupo.',
+    });
   });
 
   /**
@@ -486,7 +740,7 @@ export function registrarRotasDeDados(roteador) {
    * versao da sessao muda e todos os cookies dele deixam de valer.
    */
   roteador.delete('/api/perfis/:id', async (req, res, { parametros }) => {
-    const sessao = await exigirAdmin(req);
+    const sessao = await exigirPermissao(req, 'gerenciar_perfis');
 
     if (parametros.id === sessao.perfil.id) {
       throw new ErroHttp(
@@ -505,12 +759,11 @@ export function registrarRotasDeDados(roteador) {
         throw new ErroHttp(404, 'Perfil não encontrado.', 'nao_encontrado');
       }
 
-      const admins = perfisDoGrupo(banco, sessao.grupo.id).filter((p) => p.papel === 'admin');
-      if (perfil.papel === 'admin' && admins.length <= 1) {
+      if (perfil.papel === 'admin') {
         throw new ErroHttp(
           400,
-          'O grupo precisa ter pelo menos um administrador.',
-          'ultimo_admin',
+          'O administrador não pode ser desativado. Transfira a administração primeiro.',
+          'e_o_admin',
         );
       }
 

@@ -15,15 +15,6 @@ import Campo from './Campo.jsx';
 import CampoValor from './CampoValor.jsx';
 import Folha from './Folha.jsx';
 
-const TIPOS = [
-  { valor: 'cartao_credito', rotulo: 'Cartão de crédito' },
-  { valor: 'cartao_debito', rotulo: 'Cartão de débito' },
-  { valor: 'pix', rotulo: 'PIX' },
-  { valor: 'dinheiro', rotulo: 'Dinheiro' },
-  { valor: 'vale_refeicao', rotulo: 'Vale-refeição' },
-  { valor: 'vale_alimentacao', rotulo: 'Vale-alimentação' },
-];
-
 const TIPOS_DE_CHAVE = [
   { valor: 'cpf', rotulo: 'CPF' },
   { valor: 'cnpj', rotulo: 'CNPJ' },
@@ -47,7 +38,21 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
     (f) => f.tipo === 'cartao_credito' && !f.cartao_adicional_de && f.id !== forma?.id,
   );
 
-  const [tipo, setTipo] = useState(forma?.tipo ?? 'cartao_credito');
+  /**
+   * O catálogo vem do servidor, com o que cada tipo aceita.
+   * Manter uma cópia aqui garantiria que um dia as duas listas
+   * discordassem.
+   */
+  const catalogo = estado.catalogoDeFormas ?? [];
+
+  const [tipo, setTipo] = useState(forma?.tipo ?? 'conta_corrente');
+  const infoDoTipo = catalogo.find((t) => t.chave === tipo);
+  const usosPossiveis = infoDoTipo?.usosPossiveis ?? ['pagamento'];
+
+  const [usos, setUsos] = useState(
+    forma?.usos ?? infoDoTipo?.usosPadrao ?? ['pagamento'],
+  );
+
   const [nome, setNome] = useState(forma?.nome ?? '');
   const [donoId, setDonoId] = useState(forma?.perfil_dono_id ?? '');
   const [ativo, setAtivo] = useState(forma?.ativo ?? true);
@@ -77,6 +82,7 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
     const base = {
       tipo,
       nome: nome.trim(),
+      usos,
       perfil_dono_id: donoId || null,
       ativo,
     };
@@ -122,16 +128,65 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
             id="tipo-forma"
             className="entrada"
             value={tipo}
-            onChange={(e) => setTipo(e.target.value)}
+            onChange={(e) => {
+              const novo = e.target.value;
+              setTipo(novo);
+              // Cada tipo tem os próprios usos possíveis. Manter a
+              // marcação anterior poderia deixar um cartão de
+              // crédito marcado para receber.
+              const info = catalogo.find((t) => t.chave === novo);
+              setUsos(info?.usosPadrao ?? ['pagamento']);
+            }}
             disabled={editando}
           >
-            {TIPOS.map((t) => (
-              <option key={t.valor} value={t.valor}>
-                {t.rotulo}
+            {catalogo.map((t) => (
+              <option key={t.chave} value={t.chave}>
+                {t.icone} {t.rotulo}
               </option>
             ))}
           </select>
         </Campo>
+
+        {/* ---- Para que serve ---- */}
+        {usosPossiveis.length > 1 ? (
+          <Campo
+            id="usos"
+            rotulo="Para que serve"
+            dica="A mesma conta costuma servir para as duas coisas. Marque ao menos uma."
+          >
+            <div style={{ display: 'grid', gap: 8 }}>
+              {[
+                { chave: 'pagamento', rotulo: 'Pagar', exemplo: 'boletos, compras, contas' },
+                { chave: 'recebimento', rotulo: 'Receber', exemplo: 'salário, reembolso, venda' },
+              ].map((uso) => (
+                <label className="caixa" key={uso.chave}>
+                  <input
+                    type="checkbox"
+                    checked={usos.includes(uso.chave)}
+                    onChange={(e) => {
+                      const marcados = e.target.checked
+                        ? [...usos, uso.chave]
+                        : usos.filter((u) => u !== uso.chave);
+
+                      // Desmarcar tudo deixaria uma forma que não
+                      // aparece em lugar nenhum.
+                      setUsos(marcados.length > 0 ? marcados : [uso.chave]);
+                    }}
+                  />
+                  <span>
+                    <span className="caixa__titulo">{uso.rotulo}</span>
+                    <span className="caixa__dica">{uso.exemplo}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </Campo>
+        ) : (
+          <Aviso tipo="informacao">
+            {infoDoTipo?.rotulo ?? 'Este tipo'} serve apenas para <strong>pagar</strong> — não
+            existe receber dinheiro por aqui.
+          </Aviso>
+        )}
 
         <Campo id="nome-forma" rotulo="Nome">
           <input
@@ -146,20 +201,22 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
           />
         </Campo>
 
+        {tipo !== 'dinheiro' && (
+          <Campo id="banco" rotulo="Banco ou instituição">
+            <input
+              id="banco"
+              className="entrada"
+              value={banco}
+              onChange={(e) => setBanco(e.target.value)}
+              maxLength={40}
+              autoComplete="off"
+              placeholder="Opcional"
+            />
+          </Campo>
+        )}
+
         {ehCredito && (
           <>
-            <Campo id="banco" rotulo="Banco">
-              <input
-                id="banco"
-                className="entrada"
-                value={banco}
-                onChange={(e) => setBanco(e.target.value)}
-                maxLength={40}
-                autoComplete="off"
-                placeholder="Opcional"
-              />
-            </Campo>
-
             <Campo id="bandeira" rotulo="Bandeira">
               <select
                 id="bandeira"
@@ -277,17 +334,6 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
 
         {tipo === 'pix' && (
           <>
-            <Campo id="banco-pix" rotulo="Banco">
-              <input
-                id="banco-pix"
-                className="entrada"
-                value={banco}
-                onChange={(e) => setBanco(e.target.value)}
-                maxLength={40}
-                placeholder="Opcional"
-              />
-            </Campo>
-
             <Campo id="tipo-chave" rotulo="Tipo da chave">
               <select
                 id="tipo-chave"

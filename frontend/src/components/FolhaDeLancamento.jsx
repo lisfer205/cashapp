@@ -23,10 +23,10 @@ import { hoje as hojeDeVerdade } from '../lib/datas.js';
 import { formatar } from '../lib/dinheiro.js';
 import {
   cartoesDeCredito,
-  categoriasAtivas,
-  ehAdmin,
-  formasAtivas,
+  categoriasDe,
+  formasDeUso,
   perfisAtivos,
+  podeFazer,
   useDados,
 } from '../store/dados.js';
 import Aviso from './Aviso.jsx';
@@ -42,12 +42,18 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
   const moeda = estado.grupo?.moeda ?? 'BRL';
   const hoje = hojeDeVerdade();
 
-  const categorias = useMemo(() => categoriasAtivas(estado), [estado]);
-  const formas = useMemo(() => formasAtivas(estado), [estado]);
+  const [tipo, setTipo] = useState(lancamento?.tipo ?? 'despesa');
+
+  // Receita e despesa têm listas próprias: categoria de salário
+  // não serve para gasto, e não se recebe por cartão de crédito.
+  const categorias = useMemo(() => categoriasDe(estado, tipo), [estado, tipo]);
+  const formas = useMemo(
+    () => formasDeUso(estado, tipo === 'receita' ? 'recebimento' : 'pagamento'),
+    [estado, tipo],
+  );
   const cartoes = useMemo(() => cartoesDeCredito(estado), [estado]);
   const perfis = useMemo(() => perfisAtivos(estado), [estado]);
 
-  const [tipo, setTipo] = useState(lancamento?.tipo ?? 'despesa');
   const [valor, setValor] = useState(lancamento?.valor ?? null);
   const [descricao, setDescricao] = useState(lancamento?.descricao ?? '');
   const [data, setData] = useState(lancamento?.data ?? hoje);
@@ -75,8 +81,24 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
   const podeParcelar = tipo === 'despesa' && ehCartaoDeCredito && !editando;
   const parcelando = podeParcelar && parcelas > 1;
 
-  // Quem é membro só lança no próprio perfil.
-  const podeEscolherPerfil = ehAdmin(estado) && perfis.length > 1;
+  // Escolher outra pessoa é uma permissão à parte.
+  const podeEscolherPerfil = podeFazer(estado, 'lancar_por_outros') && perfis.length > 1;
+
+  /**
+   * Trocar de tipo invalida o que já estava escolhido.
+   *
+   * Sem isso, marcar "receita" depois de escolher a categoria
+   * "Mercado" mandaria para o servidor uma combinação que ele
+   * recusa — e o erro apareceria só no fim, sem explicação.
+   */
+  function trocarTipo(novo) {
+    if (novo === tipo) return;
+    setTipo(novo);
+    setCategoriaId('');
+    setFormaId('');
+    setParcelas(1);
+    if (novo === 'receita') setCompartilhado(false);
+  }
 
   const valorValido = typeof valor === 'number' && valor > 0;
   const podeSalvar = valorValido && descricao.trim().length > 0 && !salvando;
@@ -137,7 +159,7 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
             type="button"
             className="segmento"
             aria-pressed={tipo === 'despesa'}
-            onClick={() => setTipo('despesa')}
+            onClick={() => trocarTipo('despesa')}
           >
             Despesa
           </button>
@@ -145,7 +167,7 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
             type="button"
             className="segmento"
             aria-pressed={tipo === 'receita'}
-            onClick={() => setTipo('receita')}
+            onClick={() => trocarTipo('receita')}
           >
             Receita
           </button>
@@ -201,7 +223,17 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
           </select>
         </Campo>
 
-        <Campo id="forma" rotulo="Forma de pagamento">
+        <Campo
+          id="forma"
+          rotulo={tipo === 'receita' ? 'Forma de recebimento' : 'Forma de pagamento'}
+          dica={
+            formas.length === 0
+              ? tipo === 'receita'
+                ? 'Nenhuma forma marcada para receber. Cadastre em Contas e cartões.'
+                : 'Nenhuma forma marcada para pagar. Cadastre em Contas e cartões.'
+              : undefined
+          }
+        >
           <select
             id="forma"
             className="entrada"
@@ -249,7 +281,7 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
           </Campo>
         )}
 
-        {/* ---- Despesa do lar ---- */}
+        {/* ---- Despesa compartilhada ---- */}
         {tipo === 'despesa' && (
           <label className="caixa">
             <input
@@ -258,9 +290,9 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
               onChange={(e) => setCompartilhado(e.target.checked)}
             />
             <span>
-              <span className="caixa__titulo">Despesa da casa</span>
+              <span className="caixa__titulo">Despesa compartilhada</span>
               <span className="caixa__dica">
-                Sai do orçamento do grupo, e não do seu limite pessoal.
+                Mercado, luz, aluguel — sai do bolso comum, e não do seu limite pessoal.
               </span>
             </span>
           </label>

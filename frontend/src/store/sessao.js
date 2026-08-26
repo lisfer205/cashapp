@@ -146,6 +146,37 @@ export const useSessao = create((definir, obter) => ({
     }
   },
 
+  /**
+   * Primeiro acesso de quem foi convidado.
+   *
+   * O código prova quem a pessoa é; a passkey passa a provar dali
+   * em diante. Sem este caminho, um perfil criado pelo admin
+   * ficaria existindo sem que ninguém conseguisse entrar nele.
+   */
+  async entrarComConvite(codigo) {
+    definir({ ocupado: true, erro: null });
+
+    try {
+      const { opcoes } = await pedir('/api/auth/convite', {
+        metodo: 'POST',
+        corpo: { codigo: codigo.trim().toUpperCase() },
+      });
+
+      const resposta = await criarPasskey(opcoes);
+
+      await pedir('/api/auth/registro/verificar', {
+        metodo: 'POST',
+        corpo: { resposta },
+      });
+
+      await obter().recarregar();
+    } catch (erro) {
+      definir({ erro: erro.message });
+    } finally {
+      definir({ ocupado: false });
+    }
+  },
+
   /** Cadastrar mais um aparelho no perfil de quem ja esta logado. */
   async adicionarDispositivo(apelido) {
     definir({ ocupado: true, erro: null });

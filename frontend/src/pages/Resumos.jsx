@@ -248,7 +248,7 @@ export default function Resumos() {
                     style={{ background: corDoPerfil({ avatar_cor: p.cor }, tema) }}
                   />
                   {p.nome} · {dinheiro(p.pessoal, moeda)} pessoal, {dinheiro(p.compartilhado, moeda)}{' '}
-                  da casa
+                  compartilhado
                 </span>
               ))}
             </div>

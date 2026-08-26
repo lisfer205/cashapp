@@ -54,7 +54,7 @@ import {
   valorEhEstimado,
   valorEm,
 } from '../lib/patrimonio.js';
-import { ativos, ehAdmin, perfisAtivos, useDados } from '../store/dados.js';
+import { ativos, perfisAtivos, podeFazer, useDados } from '../store/dados.js';
 
 /** Saldo em aberto dos empréstimos numa data passada. */
 function emprestimosEm(emprestimos, data) {
@@ -81,7 +81,7 @@ export default function Patrimonio() {
   const tema = useTemaAtual();
   const hoje = hojeDeVerdade();
   const moeda = estado.grupo?.moeda ?? 'BRL';
-  const admin = ehAdmin(estado);
+  const admin = podeFazer(estado, 'gerenciar_patrimonio');
 
   const [cadastrando, setCadastrando] = useState(false);
   const [editando, setEditando] = useState(null);

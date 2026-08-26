@@ -6,11 +6,16 @@
  *
  *   Renda mensal
  *     ├─ % para metas ......... reservado ANTES de qualquer gasto
- *     ├─ % livre para gastar ... o "limite do grupo"
- *     │    ├─ fatia do perfil 1
- *     │    ├─ fatia do perfil 2
- *     │    └─ nao alocado ...... sobra do grupo, cobre a casa
+ *     ├─ % livre para gastar ... o TOTAL DO MES
+ *     │    ├─ fatia do perfil 1 .. limite pessoal dele
+ *     │    ├─ fatia do perfil 2 .. limite pessoal dela
+ *     │    └─ nao alocado ...... cobre as despesas COMPARTILHADAS
  *     └─ nao alocado da renda .. o que ainda nao tem destino
+ *
+ * Repare que o total do mes CONTEM os limites pessoais e as
+ * despesas compartilhadas — sao tres barras na tela, mas nao sao
+ * tres orcamentos separados. A tela diz isso por escrito, porque
+ * so pelos nomes ninguem adivinha.
  *
  * A regra que faz esse desenho funcionar (regra 1 do briefing):
  * o dinheiro das metas e separado assim que a receita entra, e
@@ -253,7 +258,7 @@ export function calcularLimites({ configuracoes, perfis, lancamentos, periodo, h
   const gastoTotal = totalDeDespesas(doPeriodo);
   const grupo = situacao(gastoTotal, orcamento.limiteDeGasto);
 
-  // ---- Compartilhado: as contas da casa ----
+  // ---- Compartilhado: mercado, luz, aluguel ----
   const gastoCompartilhado = totalDeDespesas(
     doPeriodo.filter((l) => l.compartilhado === true),
   );
@@ -325,7 +330,7 @@ export function alertasDeLimite(resultado) {
     };
   };
 
-  const doGrupo = descreverNivel(resultado.grupo.nivel, 'O grupo', resultado.grupo);
+  const doGrupo = descreverNivel(resultado.grupo.nivel, 'O total do mês', resultado.grupo);
   if (doGrupo) avisos.push({ codigo: 'limite_grupo', ...doGrupo });
 
   for (const perfil of resultado.porPerfil) {
@@ -335,7 +340,7 @@ export function alertasDeLimite(resultado) {
 
   const doCompartilhado = descreverNivel(
     resultado.compartilhado.nivel,
-    'As despesas da casa',
+    'As despesas compartilhadas',
     resultado.compartilhado,
   );
   if (doCompartilhado) avisos.push({ codigo: 'limite_compartilhado', ...doCompartilhado });

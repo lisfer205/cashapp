@@ -27,13 +27,13 @@ import {
   totaisDeEmprestimos,
 } from '../lib/emprestimos.js';
 import { dinheiro, formatarData, percentual } from '../lib/formato.js';
-import { ativos, ehAdmin, perfisAtivos, useDados } from '../store/dados.js';
+import { ativos, perfisAtivos, podeFazer, useDados } from '../store/dados.js';
 
 export default function Emprestimos() {
   const estado = useDados();
   const hoje = hojeDeVerdade();
   const moeda = estado.grupo?.moeda ?? 'BRL';
-  const admin = ehAdmin(estado);
+  const admin = podeFazer(estado, 'gerenciar_emprestimos');
 
   const [aba, setAba] = useState('emprestei');
   const [cadastrando, setCadastrando] = useState(false);

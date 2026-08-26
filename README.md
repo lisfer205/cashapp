@@ -97,6 +97,49 @@ corromperia todo resumo antigo em que ele aparece.
 | 6 — APK Android | ⬜ |
 | 7 — Documentação final | ⬜ |
 
+---
+
+## Quem pode o quê
+
+Cada grupo tem **um** administrador. Ele pode tudo por definição — não tem
+permissões marcadas, e não há como desmarcá-las. Todo o resto é ligado e
+desligado por pessoa, em Configurações → Pessoas → permissões.
+
+Três coisas **nunca** são concedidas a ninguém: conceder permissões, transferir a
+administração e importar backup (que apaga tudo e não tem volta).
+
+O que a pessoa não pode ver não aparece no menu — mas o que realmente protege é o
+servidor, que nem manda esses dados na resposta. Esconder no menu é experiência;
+o filtro no backend é a tranca.
+
+### Entrando pela primeira vez
+
+Quem administra cria o perfil e recebe um **código de convite** (`XXXX-XXXX-XXXX`).
+A pessoa abre o app, toca em *"Primeira vez? Tenho um convite"*, digita o código e
+cadastra a própria passkey. O código vale 72 horas, serve uma vez só, e o servidor
+guarda apenas um hash dele — se perder, gera-se outro.
+
+### 🆘 Recuperar a administração pelo servidor
+
+Transferir a administração pelo app é sem volta: quem transfere deixa de ser
+administrador na hora, e só o novo pode devolver. Se a outra pessoa perder o
+celular, viajar ou simplesmente não devolver, use isto **na máquina onde o Cashapp
+está instalado**:
+
+```bash
+# Listar os perfis e ver os ids
+node --env-file=.env api/scripts/promover-admin.mjs
+
+# Promover alguém
+node --env-file=.env api/scripts/promover-admin.mjs <id-do-perfil>
+```
+
+Isso exige acesso ao servidor e à `CHAVE_MESTRA` — ou seja, exige ser dono da
+máquina onde os dados moram. Quem tem isso já podia editar os arquivos de qualquer
+jeito; o script só torna o caminho seguro e óbvio.
+
+---
+
 ### Convenções que valem para todo o código de cálculo
 
 Estas três regras estão em `frontend/src/lib/` e existem para evitar classes

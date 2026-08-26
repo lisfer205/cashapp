@@ -969,6 +969,26 @@ await teste('o grupo nasce com categorias de despesa e de receita', async () => 
   );
 });
 
+await teste('as categorias de receita nao se duplicam a cada leitura', async () => {
+  // A normalizacao acrescenta as de receita em grupos antigos.
+  // Sem uma marca de "ja semeei", ela acrescentaria catorze novas
+  // toda vez que alguem abrisse o app.
+  const primeira = await chamar('/api/dados', { perfil: admin });
+  const segunda = await chamar('/api/dados', { perfil: admin });
+  const terceira = await chamar('/api/dados', { perfil: admin });
+
+  const contar = (r) => r.dados.categorias.filter((c) => c.tipo === 'receita').length;
+
+  conferirIgual(contar(segunda), contar(primeira), 'segunda leitura');
+  conferirIgual(contar(terceira), contar(primeira), 'terceira leitura');
+
+  // E nao ha nomes repetidos.
+  const nomes = primeira.dados.categorias
+    .filter((c) => c.tipo === 'receita')
+    .map((c) => c.nome);
+  conferirIgual(new Set(nomes).size, nomes.length, 'nomes unicos');
+});
+
 await teste('categoria de receita nao serve para despesa', async () => {
   const { dados } = await chamar('/api/dados', { perfil: admin });
   const deReceita = dados.categorias.find((c) => c.tipo === 'receita');

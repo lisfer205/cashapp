@@ -15,7 +15,7 @@
  *     descricao,
  *     categoria_id,
  *     forma_pagamento_id,
- *     compartilhado,     // true = despesa do lar; false = pessoal
+ *     compartilhado,     // true = despesa compartilhada; false = pessoal
  *     parcelas: { total, numero, id_grupo_parcelamento } | null,
  *     recorrente: { frequencia, ate } | null,
  *     observacao,

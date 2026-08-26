@@ -30,13 +30,20 @@ import {
   resumoDasMetas,
   sugerirReservaDeEmergencia,
 } from '../lib/metas.js';
-import { ativos, configuracoes, ehAdmin, perfisAtivos, porId, useDados } from '../store/dados.js';
+import {
+  ativos,
+  configuracoes,
+  perfisAtivos,
+  podeFazer,
+  porId,
+  useDados,
+} from '../store/dados.js';
 
 export default function Metas() {
   const estado = useDados();
   const hoje = hojeDeVerdade();
   const moeda = estado.grupo?.moeda ?? 'BRL';
-  const admin = ehAdmin(estado);
+  const admin = podeFazer(estado, 'gerenciar_metas');
 
   const config = useMemo(
     () => configVigenteEm(configuracoes(estado), hoje),

@@ -14,7 +14,7 @@ import { dinheiro } from '../lib/formato.js';
 import { totaisDeEmprestimos } from '../lib/emprestimos.js';
 import { hoje as hojeDeVerdade } from '../lib/datas.js';
 import { patrimonioLiquido } from '../lib/patrimonio.js';
-import { cartoesDeCredito, useDados } from '../store/dados.js';
+import { cartoesDeCredito, podeFazer, useDados } from '../store/dados.js';
 import { useSessao } from '../store/sessao.js';
 
 export default function Mais() {
@@ -27,23 +27,30 @@ export default function Mais() {
   const liquido = patrimonioLiquido(estado.patrimonio, emprestimos, hoje);
   const cartoes = cartoesDeCredito(estado);
 
+  /**
+   * O que a pessoa não pode ver simplesmente não aparece aqui.
+   *
+   * Isso é experiência, não segurança: quem digitar o endereço na
+   * barra ainda tenta entrar. Quem barra de verdade é o servidor,
+   * que nem manda esses dados.
+   */
   const itens = [
     {
       para: '/cartoes',
       icone: '💳',
-      rotulo: 'Cartões e formas de pagamento',
+      rotulo: 'Contas e cartões',
       detalhe:
         cartoes.length > 0
           ? `${cartoes.length} ${cartoes.length === 1 ? 'cartão' : 'cartões'}`
           : 'nenhum cadastrado',
     },
-    {
+    podeFazer(estado, 'ver_patrimonio') && {
       para: '/patrimonio',
       icone: '🏦',
       rotulo: 'Patrimônio',
       detalhe: dinheiro(liquido.liquido, moeda),
     },
-    {
+    podeFazer(estado, 'ver_emprestimos') && {
       para: '/emprestimos',
       icone: '🤝',
       rotulo: 'Empréstimos',
@@ -56,9 +63,9 @@ export default function Mais() {
       para: '/configuracoes',
       icone: '⚙️',
       rotulo: 'Configurações',
-      detalhe: 'renda, limites, perfis e backup',
+      detalhe: 'suas permissões, e o resto se você puder',
     },
-  ];
+  ].filter(Boolean);
 
   return (
     <>

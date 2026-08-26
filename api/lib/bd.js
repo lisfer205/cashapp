@@ -22,7 +22,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { atualizar, ler } from './armazenamento.js';
-import { CATEGORIAS_PADRAO, CORES_DE_AVATAR } from './categorias-padrao.js';
+import {
+  CATEGORIAS_DE_RECEITA,
+  CATEGORIAS_PADRAO,
+  CORES_DE_AVATAR,
+} from './categorias-padrao.js';
 import { usosPadrao } from './formas.js';
 import { permissoesPadrao } from './permissoes.js';
 
@@ -116,6 +120,32 @@ function normalizarEstado(estado) {
     // Antes de existir categoria de receita, tudo era despesa.
     if (!categoria.tipo) categoria.tipo = 'despesa';
     if (categoria.tipo === 'receita') categoria.natureza = null;
+  }
+
+  /**
+   * Grupos criados antes das categorias de receita ficariam sem
+   * nenhuma, e a pessoa teria que cadastrar as catorze na mao
+   * antes de lancar o primeiro salario.
+   *
+   * A marca "receitas_semeadas" garante que isso aconteca uma vez
+   * so: quem arquivar todas depois nao vai ve-las voltando.
+   */
+  if (!estado.receitas_semeadas && (estado.categorias ?? []).length > 0) {
+    const ordemInicial = estado.categorias.length;
+
+    estado.categorias.push(
+      ...CATEGORIAS_DE_RECEITA.map((categoria, indice) => ({
+        id: randomUUID(),
+        grupo_id: estado.grupo_id,
+        ...categoria,
+        tipo: 'receita',
+        natureza: null,
+        ordem: ordemInicial + indice,
+        arquivado: false,
+      })),
+    );
+
+    estado.receitas_semeadas = true;
   }
 
   for (const forma of estado.formas_pagamento ?? []) {
@@ -276,6 +306,11 @@ export async function prepararEstadoInicial(grupoId) {
       ordem,
       arquivado: false,
     }));
+
+    // Grupo novo ja nasce com as de receita. Sem esta marca, a
+    // normalizacao da proxima leitura acharia que faltavam e
+    // acrescentaria catorze duplicadas.
+    estado.receitas_semeadas = true;
   });
 }
 

@@ -36,13 +36,25 @@ import {
 import { hoje as hojeDeVerdade, formatarData } from '../lib/datas.js';
 import { percentualDe } from '../lib/dinheiro.js';
 import { dinheiro, percentual } from '../lib/formato.js';
-import { ativos, configuracoes, ehAdmin, perfisAtivos, useDados } from '../store/dados.js';
+import {
+  ativos,
+  categoriasDe,
+  configuracoes,
+  ehAdmin,
+  perfisAtivos,
+  podeFazer,
+  useDados,
+} from '../store/dados.js';
 
 export default function Configuracoes() {
   const estado = useDados();
   const hoje = hojeDeVerdade();
   const moeda = estado.grupo?.moeda ?? 'BRL';
-  const admin = ehAdmin(estado);
+
+  const ehAdministrador = ehAdmin(estado);
+  const podeOrcamento = podeFazer(estado, 'configurar_orcamento');
+  const podePerfis = podeFazer(estado, 'gerenciar_perfis');
+  const podeCategorias = podeFazer(estado, 'gerenciar_categorias');
 
   const historico = useMemo(() => configuracoes(estado), [estado]);
   const config = useMemo(() => configVigenteEm(historico, hoje), [historico, hoje]);
@@ -51,6 +63,7 @@ export default function Configuracoes() {
   const [editandoGrupo, setEditandoGrupo] = useState(false);
   const [gerenciandoPerfis, setGerenciandoPerfis] = useState(false);
   const [gerenciandoCategorias, setGerenciandoCategorias] = useState(false);
+  const [vendoPermissoes, setVendoPermissoes] = useState(null);
 
   const perfis = perfisAtivos(estado);
   const metas = ativos(estado.metas);
@@ -59,10 +72,10 @@ export default function Configuracoes() {
     <>
       <TelaCabecalho titulo="Configurações" subtitulo={estado.grupo?.nome} voltarPara="/mais" />
 
-      {!admin && (
+      {!ehAdministrador && (
         <div className="aviso-topo">
           <Aviso tipo="informacao">
-            Só quem administra o grupo pode mudar as regras do orçamento. Você pode ver como estão.
+            Você vê aqui o que pode fazer. Quem administra o grupo é quem concede as permissões.
           </Aviso>
         </div>
       )}
@@ -74,7 +87,7 @@ export default function Configuracoes() {
             <div className="cartao__titulo" style={{ margin: 0 }}>
               Orçamento
             </div>
-            {admin && (
+            {podeOrcamento && (
               <button type="button" className="botao" onClick={() => setEditandoOrcamento(true)}>
                 {config ? 'Alterar' : 'Configurar'}
               </button>
@@ -167,53 +180,79 @@ export default function Configuracoes() {
         <div className="cartao">
           <div className="cartao__titulo">Grupo</div>
           <nav className="menu">
-            <button type="button" className="menu__item" onClick={() => setEditandoGrupo(true)} disabled={!admin}>
-              <span className="menu__icone">🏡</span>
+            {/*
+              Sua própria lista de permissões aparece para todo
+              mundo — quem não é administrador vê em leitura, e
+              pelo menos descobre por que um botão sumiu.
+            */}
+            <button
+              type="button"
+              className="menu__item"
+              onClick={() => setVendoPermissoes(estado.perfil)}
+            >
+              <span className="menu__icone">🔑</span>
               <span style={{ flex: 1 }}>
-                <span style={{ display: 'block' }}>Nome e moeda</span>
+                <span style={{ display: 'block' }}>
+                  {ehAdministrador ? 'Suas permissões' : 'O que você pode fazer'}
+                </span>
                 <span className="dispositivos__detalhe">
-                  {estado.grupo?.nome} · {moeda}
+                  {ehAdministrador ? 'administrador — pode tudo' : 'somente leitura'}
                 </span>
               </span>
               <span className="menu__seta">›</span>
             </button>
 
-            <button
-              type="button"
-              className="menu__item"
-              onClick={() => setGerenciandoPerfis(true)}
-              disabled={!admin}
-            >
-              <span className="menu__icone">👥</span>
-              <span style={{ flex: 1 }}>
-                <span style={{ display: 'block' }}>Pessoas</span>
-                <span className="dispositivos__detalhe">
-                  {perfis.length} {perfis.length === 1 ? 'perfil ativo' : 'perfis ativos'}
+            {podeOrcamento && (
+              <button type="button" className="menu__item" onClick={() => setEditandoGrupo(true)}>
+                <span className="menu__icone">🏡</span>
+                <span style={{ flex: 1 }}>
+                  <span style={{ display: 'block' }}>Nome e moeda</span>
+                  <span className="dispositivos__detalhe">
+                    {estado.grupo?.nome} · {moeda}
+                  </span>
                 </span>
-              </span>
-              <span className="menu__seta">›</span>
-            </button>
+                <span className="menu__seta">›</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              className="menu__item"
-              onClick={() => setGerenciandoCategorias(true)}
-              disabled={!admin}
-            >
-              <span className="menu__icone">🏷️</span>
-              <span style={{ flex: 1 }}>
-                <span style={{ display: 'block' }}>Categorias</span>
-                <span className="dispositivos__detalhe">
-                  {ativos(estado.categorias).length} em uso
+            {podePerfis && (
+              <button
+                type="button"
+                className="menu__item"
+                onClick={() => setGerenciandoPerfis(true)}
+              >
+                <span className="menu__icone">👥</span>
+                <span style={{ flex: 1 }}>
+                  <span style={{ display: 'block' }}>Pessoas e permissões</span>
+                  <span className="dispositivos__detalhe">
+                    {perfis.length} {perfis.length === 1 ? 'perfil ativo' : 'perfis ativos'}
+                  </span>
                 </span>
-              </span>
-              <span className="menu__seta">›</span>
-            </button>
+                <span className="menu__seta">›</span>
+              </button>
+            )}
+
+            {podeCategorias && (
+              <button
+                type="button"
+                className="menu__item"
+                onClick={() => setGerenciandoCategorias(true)}
+              >
+                <span className="menu__icone">🏷️</span>
+                <span style={{ flex: 1 }}>
+                  <span style={{ display: 'block' }}>Categorias</span>
+                  <span className="dispositivos__detalhe">
+                    {ativos(estado.categorias).length} em uso
+                  </span>
+                </span>
+                <span className="menu__seta">›</span>
+              </button>
+            )}
           </nav>
         </div>
 
         {/* ---- Backup ---- */}
-        <Backup admin={admin} />
+        <Backup />
 
         {/* ---- Aparência ---- */}
         <div className="cartao">
@@ -238,12 +277,164 @@ export default function Configuracoes() {
 
       {editandoGrupo && <FolhaDoGrupo aoFechar={() => setEditandoGrupo(false)} />}
       {gerenciandoPerfis && (
-        <FolhaDePerfis config={config} aoFechar={() => setGerenciandoPerfis(false)} />
+        <FolhaDePerfis
+          config={config}
+          aoFechar={() => setGerenciandoPerfis(false)}
+          aoVerPermissoes={setVendoPermissoes}
+        />
       )}
       {gerenciandoCategorias && (
         <FolhaDeCategorias aoFechar={() => setGerenciandoCategorias(false)} />
       )}
+      {vendoPermissoes && (
+        <FolhaDePermissoes perfil={vendoPermissoes} aoFechar={() => setVendoPermissoes(null)} />
+      )}
     </>
+  );
+}
+
+// ===============================================================
+// Permissões
+// ===============================================================
+
+/**
+ * Liga e desliga o que cada pessoa pode fazer.
+ *
+ * Para quem administra, é uma tela de marcar caixas. Para todo o
+ * resto, é a mesma tela em leitura — e é ela que responde "por
+ * que o botão de cadastrar sumiu pra mim?".
+ *
+ * O catálogo vem do servidor. Se ele fosse escrito aqui também,
+ * um dia as duas listas discordariam e alguém veria uma caixa que
+ * não faz nada.
+ */
+function FolhaDePermissoes({ perfil, aoFechar }) {
+  const estado = useDados();
+  const { definirPermissoes, salvando } = estado;
+
+  const catalogo = estado.catalogoDePermissoes;
+  const ehAdministrador = ehAdmin(estado);
+  const alvoEhAdmin = perfil.papel === 'admin';
+
+  // Só o administrador concede, e nunca para si mesmo (ele já
+  // pode tudo).
+  const podeEditar = ehAdministrador && !alvoEhAdmin;
+
+  const [marcadas, setMarcadas] = useState(perfil.permissoes ?? {});
+  const [erro, setErro] = useState(null);
+
+  const mudou = catalogo?.itens.some(
+    (item) => Boolean(marcadas[item.chave]) !== Boolean(perfil.permissoes?.[item.chave]),
+  );
+
+  async function salvar() {
+    setErro(null);
+    try {
+      await definirPermissoes(perfil.id, marcadas);
+      aoFechar();
+    } catch (falha) {
+      setErro(falha.message);
+    }
+  }
+
+  if (!catalogo) {
+    return (
+      <Folha titulo="Permissões" aoFechar={aoFechar}>
+        <p className="campo__dica">Carregando…</p>
+      </Folha>
+    );
+  }
+
+  return (
+    <Folha titulo={`Permissões de ${perfil.nome}`} aoFechar={aoFechar}>
+      {alvoEhAdmin ? (
+        <Aviso tipo="informacao">
+          <strong>{perfil.nome} administra este grupo.</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 13.5 }}>
+            Administrador pode tudo por definição — não há o que marcar ou desmarcar. Para mudar
+            isso, transfira a administração em Pessoas.
+          </p>
+        </Aviso>
+      ) : (
+        <>
+          {!podeEditar && (
+            <div style={{ marginBottom: 16 }}>
+              <Aviso tipo="informacao">
+                Esta lista é só para consulta. Quem administra o grupo é quem liga e desliga cada
+                item.
+              </Aviso>
+            </div>
+          )}
+
+          <div className="pilha--apertada" style={{ display: 'grid', gap: 20 }}>
+            {catalogo.grupos.map((grupo) => {
+              const itens = catalogo.itens.filter((i) => i.grupo === grupo);
+              if (itens.length === 0) return null;
+
+              return (
+                <div key={grupo}>
+                  <div className="cartao__titulo">{grupo}</div>
+
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {itens.map((item) => (
+                      <label
+                        className="caixa"
+                        key={item.chave}
+                        style={podeEditar ? undefined : { cursor: 'default', opacity: 0.9 }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(marcadas[item.chave])}
+                          disabled={!podeEditar || salvando}
+                          onChange={(e) =>
+                            setMarcadas({ ...marcadas, [item.chave]: e.target.checked })
+                          }
+                        />
+                        <span>
+                          <span className="caixa__titulo">{item.rotulo}</span>
+                          {item.descricao && (
+                            <span className="caixa__dica">{item.descricao}</span>
+                          )}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div style={{ marginTop: 20 }}>
+            <Aviso tipo="informacao">
+              <strong>Só o administrador faz isto, e não dá para conceder:</strong>
+              <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13.5 }}>
+                {catalogo.exclusivasDoAdmin.map((texto) => (
+                  <li key={texto}>{texto}</li>
+                ))}
+              </ul>
+            </Aviso>
+          </div>
+
+          {erro && (
+            <div style={{ marginTop: 14 }}>
+              <Aviso tipo="erro">{erro}</Aviso>
+            </div>
+          )}
+
+          {podeEditar && (
+            <button
+              type="button"
+              className="botao botao--destaque botao--grande"
+              style={{ marginTop: 18 }}
+              onClick={salvar}
+              disabled={!mudou || salvando}
+            >
+              {salvando ? 'Salvando…' : mudou ? 'Salvar permissões' : 'Nada mudou'}
+            </button>
+          )}
+        </>
+      )}
+    </Folha>
   );
 }
 
@@ -596,7 +787,7 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
                 <div className="campo__dica">
                   {totalPerfis > 100
                     ? 'A soma passou de 100% do limite.'
-                    : `${percentual(100 - totalPerfis, 0)} ficam não alocados — é daí que saem as despesas da casa.`}
+                    : `${percentual(100 - totalPerfis, 0)} ficam não alocados — é daí que saem as despesas compartilhadas.`}
                 </div>
               </div>
             )}
@@ -710,15 +901,26 @@ function FolhaDoGrupo({ aoFechar }) {
 // Perfis
 // ===============================================================
 
-function FolhaDePerfis({ config, aoFechar }) {
+function FolhaDePerfis({ config, aoFechar, aoVerPermissoes }) {
   const estado = useDados();
-  const { criarPerfil, atualizarPerfil, desativarPerfil, salvarConfiguracao, salvando } = estado;
+  const {
+    criarPerfil,
+    gerarConvite,
+    desativarPerfil,
+    transferirAdmin,
+    salvarConfiguracao,
+    salvando,
+  } = estado;
   const hoje = hojeDeVerdade();
+
+  const ehAdministrador = ehAdmin(estado);
 
   const [criando, setCriando] = useState(false);
   const [nome, setNome] = useState('');
-  const [papel, setPapel] = useState('membro');
   const [erro, setErro] = useState(null);
+  /** Código recém-gerado. Aparece uma vez só. */
+  const [convite, setConvite] = useState(null);
+  const [transferindoPara, setTransferindoPara] = useState(null);
 
   const perfis = perfisAtivos(estado);
   const inativos = estado.perfis.filter((p) => !p.ativo);
@@ -728,17 +930,13 @@ function FolhaDePerfis({ config, aoFechar }) {
     setErro(null);
 
     try {
-      const { item } = await criarPerfil({
-        nome: nome.trim(),
-        papel,
-        avatar_cor: '#2f6fb0',
-      });
+      const resposta = await criarPerfil({ nome: nome.trim() });
 
       // Redistribui o limite igualmente e cria uma versão nova da
       // configuração, valendo a partir de hoje. O passado fica
       // como estava.
-      if (config) {
-        const ids = [...perfis.map((p) => p.id), item.id];
+      if (config && podeFazer(estado, 'configurar_orcamento')) {
+        const ids = [...perfis.map((p) => p.id), resposta.item.id];
         const iguais = dividirIgualmente(ids);
 
         await salvarConfiguracao({
@@ -754,63 +952,169 @@ function FolhaDePerfis({ config, aoFechar }) {
 
       setNome('');
       setCriando(false);
+      setConvite({ ...resposta.convite, nome: resposta.item.nome });
     } catch (falha) {
       setErro(falha.message);
     }
   }
 
-  return (
-    <Folha titulo="Pessoas do grupo" aoFechar={aoFechar}>
-      <ul className="lista">
-        {perfis.map((perfil) => (
-          <li key={perfil.id}>
-            <div className="item">
-              <Avatar perfil={perfil} tamanho="pequeno" />
-              <span className="item__texto">
-                <span className="item__titulo">{perfil.nome}</span>
-                <span className="item__subtitulo">
-                  {perfil.papel === 'admin' ? 'Administrador' : 'Membro'}
-                  {config ? ` · ${percentual(percentualDoPerfil(config, perfil.id), 0)} do limite` : ''}
-                </span>
-              </span>
+  async function novoConvite(perfil) {
+    setErro(null);
+    try {
+      const resposta = await gerarConvite(perfil.id);
+      setConvite({ ...resposta.convite, nome: perfil.nome });
+    } catch (falha) {
+      setErro(falha.message);
+    }
+  }
 
-              {perfil.id !== estado.perfil.id && (
-                <div style={{ display: 'flex', gap: 6 }}>
+  // ---- Passo à parte: o código do convite ----
+  if (convite) {
+    return (
+      <Folha titulo="Convite criado" aoFechar={() => setConvite(null)}>
+        <Aviso tipo="informacao">
+          Passe este código para <strong>{convite.nome}</strong>. Na tela de entrada, ela toca em
+          &ldquo;Primeira vez? Tenho um convite&rdquo;.
+        </Aviso>
+
+        <div
+          className="cartao"
+          style={{ textAlign: 'center', padding: '22px 16px', marginTop: 16, boxShadow: 'none' }}
+        >
+          <div
+            className="numero"
+            style={{ fontSize: 24, fontWeight: 650, letterSpacing: '0.1em' }}
+          >
+            {convite.codigo}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="botao"
+          style={{ width: '100%', marginTop: 12 }}
+          onClick={() => navigator.clipboard?.writeText(convite.codigo)}
+        >
+          Copiar código
+        </button>
+
+        <p className="campo__dica" style={{ marginTop: 14 }}>
+          Vale por {convite.horas} horas e serve uma vez só. <strong>Anote agora</strong> — depois
+          desta tela o servidor guarda apenas uma impressão digital dele, e não dá para recuperar.
+          Se perder, é só gerar outro.
+        </p>
+
+        <button
+          type="button"
+          className="botao botao--destaque botao--grande"
+          style={{ marginTop: 18 }}
+          onClick={() => setConvite(null)}
+        >
+          Já anotei
+        </button>
+      </Folha>
+    );
+  }
+
+  // ---- Passo à parte: transferir a administração ----
+  if (transferindoPara) {
+    return (
+      <FolhaDeTransferencia
+        alvo={transferindoPara}
+        aoFechar={() => setTransferindoPara(null)}
+        aoConfirmar={async () => {
+          await transferirAdmin(transferindoPara.id);
+          setTransferindoPara(null);
+          aoFechar();
+        }}
+        salvando={salvando}
+      />
+    );
+  }
+
+  return (
+    <Folha titulo="Pessoas e permissões" aoFechar={aoFechar}>
+      <div className="pilha--apertada" style={{ display: 'grid', gap: 10 }}>
+        {perfis.map((perfil) => {
+          const souEu = perfil.id === estado.perfil.id;
+
+          return (
+            <div
+              key={perfil.id}
+              className="cartao"
+              style={{ padding: 14, boxShadow: 'none' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Avatar perfil={perfil} tamanho="pequeno" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 15, fontWeight: 550 }}>
+                    {perfil.nome}
+                    {souEu && <span className="dispositivos__detalhe"> · você</span>}
+                  </div>
+                  <div className="dispositivos__detalhe">
+                    {perfil.papel === 'admin' ? 'Administrador' : 'Membro'}
+                    {config
+                      ? ` · ${percentual(percentualDoPerfil(config, perfil.id), 0)} do limite`
+                      : ''}
+                    {perfil.convite_pendente ? ' · convite pendente' : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div className="linha-botoes" style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="botao botao--fantasma"
+                  style={{ padding: '6px 10px', fontSize: 12.5 }}
+                  onClick={() => aoVerPermissoes(perfil)}
+                >
+                  permissões
+                </button>
+
+                {perfil.convite_pendente || (!souEu && perfil.papel !== 'admin') ? (
                   <button
                     type="button"
                     className="botao botao--fantasma"
-                    style={{ padding: '6px 10px', fontSize: 12 }}
+                    style={{ padding: '6px 10px', fontSize: 12.5 }}
                     disabled={salvando}
-                    onClick={() =>
-                      atualizarPerfil(perfil.id, {
-                        nome: perfil.nome,
-                        avatar_cor: perfil.avatar_cor,
-                        papel: perfil.papel === 'admin' ? 'membro' : 'admin',
-                      })
-                    }
+                    onClick={() => novoConvite(perfil)}
                   >
-                    {perfil.papel === 'admin' ? '↓ membro' : '↑ admin'}
+                    {perfil.convite_pendente ? 'gerar outro convite' : 'gerar convite'}
                   </button>
+                ) : null}
+
+                {ehAdministrador && !souEu && perfil.papel !== 'admin' && (
                   <button
                     type="button"
                     className="botao botao--fantasma"
-                    style={{ padding: '6px 10px', fontSize: 12, color: 'var(--perigo)' }}
+                    style={{ padding: '6px 10px', fontSize: 12.5 }}
+                    onClick={() => setTransferindoPara(perfil)}
+                  >
+                    tornar administrador
+                  </button>
+                )}
+
+                {!souEu && perfil.papel !== 'admin' && (
+                  <button
+                    type="button"
+                    className="botao botao--fantasma"
+                    style={{ padding: '6px 10px', fontSize: 12.5, color: 'var(--perigo)' }}
                     disabled={salvando}
                     onClick={() => desativarPerfil(perfil.id).catch((f) => setErro(f.message))}
                   >
                     desativar
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
-          </li>
-        ))}
-      </ul>
+          );
+        })}
+      </div>
 
       {inativos.length > 0 && (
         <p className="campo__dica" style={{ marginTop: 14 }}>
-          {inativos.length} {inativos.length === 1 ? 'perfil desativado' : 'perfis desativados'}. Eles
-          continuam aparecendo nos resumos antigos.
+          {inativos.length} {inativos.length === 1 ? 'perfil desativado' : 'perfis desativados'}.
+          Eles continuam aparecendo nos resumos antigos.
         </p>
       )}
 
@@ -835,17 +1139,10 @@ function FolhaDePerfis({ config, aoFechar }) {
             />
           </Campo>
 
-          <Campo id="papel-novo-perfil" rotulo="Papel">
-            <select
-              id="papel-novo-perfil"
-              className="entrada"
-              value={papel}
-              onChange={(e) => setPapel(e.target.value)}
-            >
-              <option value="membro">Membro — registra os próprios lançamentos</option>
-              <option value="admin">Administrador — configura tudo</option>
-            </select>
-          </Campo>
+          <Aviso tipo="informacao">
+            A pessoa entra podendo registrar os próprios lançamentos e ver os do grupo. Tudo o
+            mais você libera depois, em &ldquo;permissões&rdquo;.
+          </Aviso>
 
           {config && (
             <Aviso tipo="informacao">
@@ -860,7 +1157,7 @@ function FolhaDePerfis({ config, aoFechar }) {
               className="botao botao--destaque"
               disabled={salvando || nome.trim().length < 2}
             >
-              {salvando ? 'Criando…' : 'Adicionar'}
+              {salvando ? 'Criando…' : 'Criar e gerar convite'}
             </button>
             <button
               type="button"
@@ -870,10 +1167,6 @@ function FolhaDePerfis({ config, aoFechar }) {
               Cancelar
             </button>
           </div>
-
-          <p className="campo__dica">
-            A pessoa vai precisar abrir o app neste servidor e cadastrar a própria passkey.
-          </p>
         </form>
       ) : (
         <button
@@ -885,6 +1178,81 @@ function FolhaDePerfis({ config, aoFechar }) {
           + Adicionar pessoa
         </button>
       )}
+    </Folha>
+  );
+}
+
+/**
+ * Transferência da administração.
+ *
+ * Duas travas, porque a operação não tem volta pelo app:
+ * uma confirmação escrita e a passkey pedida de novo, aqui e
+ * agora. Estar logado prova que você entrou algum dia; a digital
+ * prova que é você, neste momento.
+ */
+function FolhaDeTransferencia({ alvo, aoFechar, aoConfirmar, salvando }) {
+  const [confirmou, setConfirmou] = useState(false);
+  const [erro, setErro] = useState(null);
+
+  async function transferir() {
+    setErro(null);
+    try {
+      await aoConfirmar();
+    } catch (falha) {
+      setErro(falha.message);
+    }
+  }
+
+  return (
+    <Folha titulo="Transferir a administração" aoFechar={aoFechar}>
+      <Aviso tipo="erro">
+        <strong>Isto não tem volta pelo aplicativo.</strong>
+        <p style={{ margin: '8px 0 0', fontSize: 13.5 }}>
+          {alvo.nome} passa a administrar o grupo, e <strong>você deixa de ser administrador
+          na hora</strong>. Só {alvo.nome} poderá devolver.
+        </p>
+      </Aviso>
+
+      <p className="campo__dica" style={{ marginTop: 14 }}>
+        Se um dia isso travar — celular perdido, viagem, desentendimento — existe uma saída pelo
+        servidor: um comando que roda na máquina onde o Cashapp está instalado e devolve a
+        administração. Está documentado no README.
+      </p>
+
+      <label className="caixa" style={{ marginTop: 18 }}>
+        <input
+          type="checkbox"
+          checked={confirmou}
+          onChange={(e) => setConfirmou(e.target.checked)}
+        />
+        <span>
+          <span className="caixa__titulo">Eu entendi e quero transferir</span>
+          <span className="caixa__dica">
+            Seu aparelho vai pedir a digital para confirmar que é você.
+          </span>
+        </span>
+      </label>
+
+      {erro && (
+        <div style={{ marginTop: 14 }}>
+          <Aviso tipo="erro">{erro}</Aviso>
+        </div>
+      )}
+
+      <div className="linha-botoes" style={{ marginTop: 18 }}>
+        <button
+          type="button"
+          className="botao botao--grande"
+          style={{ color: 'var(--perigo)' }}
+          disabled={!confirmou || salvando}
+          onClick={transferir}
+        >
+          {salvando ? 'Aguardando confirmação…' : `Transferir para ${alvo.nome}`}
+        </button>
+        <button type="button" className="botao botao--fantasma" onClick={aoFechar}>
+          Cancelar
+        </button>
+      </div>
     </Folha>
   );
 }
@@ -903,9 +1271,12 @@ function FolhaDeCategorias({ aoFechar }) {
   const estado = useDados();
   const { criar, atualizar, arquivar, salvando } = estado;
 
-  const categorias = ativos(estado.categorias);
+  /** Duas listas: as de gasto e as de entrada. */
+  const [aba, setAba] = useState('despesa');
+  const categorias = categoriasDe(estado, aba);
 
   const [editando, setEditando] = useState(null);
+  const [tipo, setTipo] = useState('despesa');
   const [nome, setNome] = useState('');
   const [icone, setIcone] = useState('📌');
   const [cor, setCor] = useState('#7b8794');
@@ -914,14 +1285,16 @@ function FolhaDeCategorias({ aoFechar }) {
 
   function abrirNova() {
     setEditando('nova');
+    setTipo(aba);
     setNome('');
-    setIcone('📌');
+    setIcone(aba === 'receita' ? '💰' : '📌');
     setCor('#7b8794');
     setNatureza('desejo');
   }
 
   function abrirExistente(categoria) {
     setEditando(categoria);
+    setTipo(categoria.tipo ?? 'despesa');
     setNome(categoria.nome);
     setIcone(categoria.icone ?? '📌');
     setCor(categoria.cor ?? '#7b8794');
@@ -932,7 +1305,15 @@ function FolhaDeCategorias({ aoFechar }) {
     evento.preventDefault();
     setErro(null);
 
-    const dados = { nome: nome.trim(), icone, cor, natureza };
+    const dados = {
+      tipo,
+      nome: nome.trim(),
+      icone,
+      cor,
+      // Natureza (essencial/desejo/investimento) só faz sentido em
+      // despesa: classificar um salário como "desejo" não diz nada.
+      natureza: tipo === 'receita' ? null : natureza,
+    };
 
     try {
       if (editando === 'nova') await criar('categorias', dados);
@@ -950,6 +1331,34 @@ function FolhaDeCategorias({ aoFechar }) {
         aoFechar={() => setEditando(null)}
       >
         <form className="formulario" onSubmit={salvar}>
+          <div className="segmentos" role="group" aria-label="Tipo da categoria">
+            <button
+              type="button"
+              className="segmento"
+              aria-pressed={tipo === 'despesa'}
+              onClick={() => setTipo('despesa')}
+              disabled={editando !== 'nova'}
+            >
+              Despesa
+            </button>
+            <button
+              type="button"
+              className="segmento"
+              aria-pressed={tipo === 'receita'}
+              onClick={() => setTipo('receita')}
+              disabled={editando !== 'nova'}
+            >
+              Receita
+            </button>
+          </div>
+
+          {editando !== 'nova' && (
+            <p className="campo__dica" style={{ marginTop: -8 }}>
+              O tipo não muda depois de criada: os lançamentos que já apontam para ela ficariam
+              inválidos.
+            </p>
+          )}
+
           <Campo id="nome-cat" rotulo="Nome">
             <input
               id="nome-cat"
@@ -983,24 +1392,26 @@ function FolhaDeCategorias({ aoFechar }) {
             />
           </Campo>
 
-          <Campo
-            id="natureza-cat"
-            rotulo="Natureza"
-            dica="Usada na regra 50/30/20 para comparar essenciais, desejos e investimento."
-          >
-            <select
+          {tipo === 'despesa' && (
+            <Campo
               id="natureza-cat"
-              className="entrada"
-              value={natureza}
-              onChange={(e) => setNatureza(e.target.value)}
+              rotulo="Natureza"
+              dica="Usada na regra 50/30/20 para comparar essenciais, desejos e investimento."
             >
-              {NATUREZAS.map((n) => (
-                <option key={n.valor} value={n.valor}>
-                  {n.rotulo}
-                </option>
-              ))}
-            </select>
-          </Campo>
+              <select
+                id="natureza-cat"
+                className="entrada"
+                value={natureza}
+                onChange={(e) => setNatureza(e.target.value)}
+              >
+                {NATUREZAS.map((n) => (
+                  <option key={n.valor} value={n.valor}>
+                    {n.rotulo}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          )}
 
           {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
@@ -1029,6 +1440,27 @@ function FolhaDeCategorias({ aoFechar }) {
 
   return (
     <Folha titulo="Categorias" aoFechar={aoFechar}>
+      <div className="abas" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          className="aba"
+          aria-selected={aba === 'despesa'}
+          onClick={() => setAba('despesa')}
+        >
+          Despesas ({categoriasDe(estado, 'despesa').length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="aba"
+          aria-selected={aba === 'receita'}
+          onClick={() => setAba('receita')}
+        >
+          Receitas ({categoriasDe(estado, 'receita').length})
+        </button>
+      </div>
+
       <ul className="lista">
         {categorias.map((categoria) => (
           <li key={categoria.id}>
@@ -1039,7 +1471,9 @@ function FolhaDeCategorias({ aoFechar }) {
               <span className="item__texto">
                 <span className="item__titulo">{categoria.nome}</span>
                 <span className="item__subtitulo">
-                  {NATUREZAS.find((n) => n.valor === categoria.natureza)?.rotulo ?? '—'}
+                  {categoria.tipo === 'receita'
+                    ? 'Entrada'
+                    : (NATUREZAS.find((n) => n.valor === categoria.natureza)?.rotulo ?? '—')}
                 </span>
               </span>
             </button>
@@ -1053,7 +1487,7 @@ function FolhaDeCategorias({ aoFechar }) {
         style={{ marginTop: 18 }}
         onClick={abrirNova}
       >
-        + Nova categoria
+        + Nova categoria de {aba === 'receita' ? 'receita' : 'despesa'}
       </button>
     </Folha>
   );
@@ -1063,44 +1497,50 @@ function FolhaDeCategorias({ aoFechar }) {
 // Backup
 // ===============================================================
 
-function Backup({ admin }) {
+function Backup() {
   const estado = useDados();
-  const { carregar } = estado;
+  const { carregar, buscarBackup } = estado;
+
+  const ehAdministrador = ehAdmin(estado);
+  const podeExportar = podeFazer(estado, 'exportar_backup');
+
   const [resultado, setResultado] = useState(null);
   const [erro, setErro] = useState(null);
   const [importando, setImportando] = useState(false);
+  const [exportando, setExportando] = useState(false);
 
-  function exportar() {
-    const backup = {
-      aplicativo: 'cashapp',
-      versao: 1,
-      exportado_em: new Date().toISOString(),
-      grupo: {
-        nome: estado.grupo.nome,
-        moeda: estado.grupo.moeda,
-        configuracoes_versionadas: estado.grupo.configuracoes_versionadas ?? [],
-      },
-      perfis: estado.perfis,
-      categorias: estado.categorias,
-      formas_pagamento: estado.formas_pagamento,
-      lancamentos: estado.lancamentos,
-      metas: estado.metas,
-      patrimonio: estado.patrimonio,
-      emprestimos: estado.emprestimos,
-    };
+  /**
+   * O arquivo vem do servidor, e não é montado com o que a tela
+   * tem em memória: quem não pode ver o patrimônio recebe a lista
+   * vazia em /api/dados, e um backup montado aqui sairia
+   * incompleto sem ninguém perceber.
+   */
+  async function exportar() {
+    setErro(null);
+    setExportando(true);
 
-    const conteudo = JSON.stringify(backup, null, 2);
-    const blob = new Blob([conteudo], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+    try {
+      const backup = await buscarBackup();
 
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `cashapp-backup-${hojeDeVerdade()}.json`;
-    link.click();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
 
-    // Sem isto o blob fica na memória do navegador até fechar a aba.
-    URL.revokeObjectURL(url);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `cashapp-backup-${hojeDeVerdade()}.json`;
+      link.click();
+
+      // Sem isto o blob fica na memória do navegador até fechar a aba.
+      URL.revokeObjectURL(url);
+    } catch (falha) {
+      setErro(falha.message);
+    } finally {
+      setExportando(false);
+    }
   }
+
+  // Nada a mostrar para quem não pode exportar nem importar.
+  if (!podeExportar && !ehAdministrador) return null;
 
   async function importar(evento) {
     const arquivo = evento.target.files?.[0];
@@ -1140,11 +1580,13 @@ function Backup({ admin }) {
       </p>
 
       <div className="linha-botoes">
-        <button type="button" className="botao" onClick={exportar}>
-          ⬇ Exportar JSON
-        </button>
+        {podeExportar && (
+          <button type="button" className="botao" onClick={exportar} disabled={exportando}>
+            {exportando ? 'Gerando…' : '⬇ Exportar JSON'}
+          </button>
+        )}
 
-        {admin && (
+        {ehAdministrador && (
           <label className="botao" style={{ cursor: 'pointer' }}>
             {importando ? 'Importando…' : '⬆ Importar JSON'}
             <input
@@ -1158,10 +1600,10 @@ function Backup({ admin }) {
         )}
       </div>
 
-      {admin && (
+      {ehAdministrador && (
         <p className="campo__dica" style={{ marginTop: 12 }}>
           Importar <strong>substitui</strong> todos os dados atuais pelos do arquivo. Não é uma
-          mesclagem.
+          mesclagem, e só o administrador pode fazer — não é uma permissão que se conceda.
         </p>
       )}
 

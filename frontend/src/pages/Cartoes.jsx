@@ -24,7 +24,7 @@ import {
 } from '../lib/cartao.js';
 import { hoje as hojeDeVerdade, formatarCompetencia, formatarData } from '../lib/datas.js';
 import { dinheiro, percentual, pluralizar } from '../lib/formato.js';
-import { ehAdmin, formasAtivas, porId, useDados } from '../store/dados.js';
+import { formasAtivas, podeFazer, porId, useDados } from '../store/dados.js';
 
 const ROTULO_DO_TIPO = {
   cartao_credito: 'Cartão de crédito',
@@ -48,7 +48,7 @@ export default function Cartoes() {
   const estado = useDados();
   const hoje = hojeDeVerdade();
   const moeda = estado.grupo?.moeda ?? 'BRL';
-  const admin = ehAdmin(estado);
+  const admin = podeFazer(estado, 'gerenciar_formas');
 
   const [cadastrando, setCadastrando] = useState(false);
   const [editando, setEditando] = useState(null);
@@ -61,7 +61,7 @@ export default function Cartoes() {
   return (
     <>
       <TelaCabecalho
-        titulo="Cartões"
+        titulo="Contas e cartões"
         subtitulo={
           formas.length > 0 ? pluralizar(formas.length, 'forma ativa', 'formas ativas') : undefined
         }

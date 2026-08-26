@@ -211,6 +211,9 @@ export function validarFormaPagamento(bruto, { estado, perfisIds }) {
     tipo,
     nome: texto(dados.nome, 'o nome', { min: 1, max: 40 }),
     usos,
+    // Vale para conta, cartao e PIX. Em dinheiro fica nulo, e
+    // nao atrapalha ninguem.
+    banco: texto(dados.banco, 'o banco', { max: 40, obrigatorio: false }),
     perfil_dono_id: referencia(dados.perfil_dono_id, 'o dono', perfisIds, { obrigatorio: false }),
     ativo: booleano(dados.ativo, true),
   };
@@ -229,7 +232,6 @@ export function validarFormaPagamento(bruto, { estado, perfisIds }) {
 
     return {
       ...comum,
-      banco: texto(dados.banco, 'o banco', { max: 40, obrigatorio: false }),
       bandeira: opcao(dados.bandeira, 'a bandeira', BANDEIRAS, 'outro'),
       ultimos_digitos: (() => {
         const digitos = texto(dados.ultimos_digitos, 'os últimos dígitos', {
@@ -261,7 +263,6 @@ export function validarFormaPagamento(bruto, { estado, perfisIds }) {
   if (tipo === 'pix') {
     return {
       ...comum,
-      banco: texto(dados.banco, 'o banco', { max: 40, obrigatorio: false }),
       chave: texto(dados.chave, 'a chave PIX', { max: 80, obrigatorio: false }),
       tipo_chave: opcao(
         dados.tipo_chave,

@@ -71,10 +71,20 @@ const OUTRO = { id: 'p2', nome: 'Ana', avatar_cor: '#eb6834', papel: 'membro', a
 
 const CATEGORIA = {
   id: 'c1',
+  tipo: 'despesa',
   nome: 'Mercado',
   icone: '🛒',
   cor: '#1baf7a',
   natureza: 'essencial',
+};
+
+const CATEGORIA_DE_RECEITA = {
+  id: 'c2',
+  tipo: 'receita',
+  nome: 'Salário',
+  icone: '💼',
+  cor: '#3f9d6d',
+  natureza: null,
 };
 
 const CARTAO = {
@@ -82,10 +92,76 @@ const CARTAO = {
   tipo: 'cartao_credito',
   nome: 'Nubank',
   ativo: true,
+  usos: ['pagamento'],
   dia_fechamento: 5,
   dia_vencimento: 15,
   limite_total: 500000,
   cartao_adicional_de: null,
+};
+
+const CONTA = {
+  id: 'f2',
+  tipo: 'conta_corrente',
+  nome: 'Conta do Itaú',
+  ativo: true,
+  usos: ['pagamento', 'recebimento'],
+};
+
+/** O catálogo que o servidor manda junto com os dados. */
+const CATALOGO_DE_PERMISSOES = {
+  grupos: ['Lançar', 'Ver'],
+  exclusivasDoAdmin: ['Conceder permissões'],
+  itens: [
+    {
+      chave: 'lancar_proprio',
+      grupo: 'Lançar',
+      rotulo: 'Registrar os próprios lançamentos',
+      descricao: null,
+      padrao: true,
+    },
+    {
+      chave: 'ver_patrimonio',
+      grupo: 'Ver',
+      rotulo: 'Ver o patrimônio',
+      descricao: null,
+      padrao: true,
+    },
+  ],
+};
+
+const CATALOGO_DE_FORMAS = [
+  {
+    chave: 'conta_corrente',
+    rotulo: 'Conta corrente',
+    icone: '🏦',
+    usosPossiveis: ['pagamento', 'recebimento'],
+    usosPadrao: ['pagamento', 'recebimento'],
+  },
+  {
+    chave: 'cartao_credito',
+    rotulo: 'Cartão de crédito',
+    icone: '💳',
+    usosPossiveis: ['pagamento'],
+    usosPadrao: ['pagamento'],
+  },
+];
+
+/** Tudo ligado — é o que o servidor devolve para um administrador. */
+const TODAS_AS_PERMISSOES = {
+  lancar_proprio: true,
+  lancar_por_outros: true,
+  editar_lancamento_alheio: true,
+  ver_lancamentos_alheios: true,
+  ver_patrimonio: true,
+  ver_emprestimos: true,
+  configurar_orcamento: true,
+  gerenciar_categorias: true,
+  gerenciar_formas: true,
+  gerenciar_perfis: true,
+  gerenciar_metas: true,
+  gerenciar_patrimonio: true,
+  gerenciar_emprestimos: true,
+  exportar_backup: true,
 };
 
 const CONFIG = {
@@ -116,10 +192,13 @@ function estadoCheio() {
       moeda: 'BRL',
       configuracoes_versionadas: [CONFIG],
     },
-    perfil: PERFIL,
+    perfil: { ...PERFIL, permissoes: TODAS_AS_PERMISSOES },
     perfis: [PERFIL, OUTRO],
-    categorias: [CATEGORIA],
-    formas_pagamento: [CARTAO, { id: 'f2', tipo: 'dinheiro', nome: 'Carteira', ativo: true }],
+    permissoes: TODAS_AS_PERMISSOES,
+    catalogoDePermissoes: CATALOGO_DE_PERMISSOES,
+    catalogoDeFormas: CATALOGO_DE_FORMAS,
+    categorias: [CATEGORIA, CATEGORIA_DE_RECEITA],
+    formas_pagamento: [CARTAO, CONTA],
     lancamentos: [
       {
         id: 'l1',
@@ -289,6 +368,67 @@ describe('conteúdo essencial de cada tela', () => {
   it('as Configurações mostram o nome do grupo', () => {
     montar(Configuracoes);
     expect(screen.getAllByText(/Casa de Teste/).length).toBeGreaterThan(0);
+  });
+});
+
+describe('quem não tem permissão não vê a área', () => {
+  /** Membro comum: registra os próprios gastos e nada mais. */
+  function estadoDeMembro(extras = {}) {
+    const permissoes = {
+      ...TODAS_AS_PERMISSOES,
+      ver_patrimonio: false,
+      ver_emprestimos: false,
+      gerenciar_metas: false,
+      gerenciar_formas: false,
+      gerenciar_perfis: false,
+      configurar_orcamento: false,
+      gerenciar_categorias: false,
+      exportar_backup: false,
+      ...extras,
+    };
+
+    return {
+      ...estadoCheio(),
+      perfil: { ...OUTRO, permissoes },
+      permissoes,
+    };
+  }
+
+  beforeEach(() => useDados.setState(estadoDeMembro()));
+
+  it('o menu esconde Patrimônio e Empréstimos', () => {
+    montar(Mais);
+
+    expect(screen.queryByText('Patrimônio')).toBeNull();
+    expect(screen.queryByText('Empréstimos')).toBeNull();
+    // O que ela pode ver continua lá.
+    expect(screen.getByText('Contas e cartões')).toBeTruthy();
+  });
+
+  it('as Configurações mostram as permissões em leitura', () => {
+    montar(Configuracoes);
+    expect(screen.getByText('O que você pode fazer')).toBeTruthy();
+  });
+
+  it('as Configurações não oferecem alterar o orçamento', () => {
+    montar(Configuracoes);
+    expect(screen.queryByText('Configurar')).toBeNull();
+    expect(screen.queryByText('Alterar')).toBeNull();
+  });
+
+  it('devolver a permissão traz a área de volta', () => {
+    useDados.setState(estadoDeMembro({ ver_patrimonio: true }));
+    montar(Mais);
+
+    expect(screen.getByText('Patrimônio')).toBeTruthy();
+  });
+
+  it('o administrador continua vendo tudo', () => {
+    useDados.setState(estadoCheio());
+    montar(Mais);
+
+    expect(screen.getByText('Patrimônio')).toBeTruthy();
+    expect(screen.getByText('Empréstimos')).toBeTruthy();
   });
 });
 

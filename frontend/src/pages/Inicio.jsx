@@ -28,7 +28,7 @@ import { dataAmigavel, dinheiro, formatarData, percentual, pluralizar } from '..
 import { alertasDeLimite } from '../lib/limites.js';
 import { alertasDeMetas, progressoDaMeta, resumoDasMetas } from '../lib/metas.js';
 import { resumoDoPeriodo } from '../lib/resumos.js';
-import { cartoesDeCredito, configuracoes, ehAdmin, useDados } from '../store/dados.js';
+import { cartoesDeCredito, configuracoes, podeFazer, useDados } from '../store/dados.js';
 
 export default function Inicio() {
   const estado = useDados();
@@ -116,7 +116,7 @@ export default function Inicio() {
               Informe sua renda e quanto dela pode ser gasto por mês. Sem isso o app registra os
               lançamentos, mas não consegue dizer se você está dentro do orçamento.
             </p>
-            {ehAdmin(estado) && (
+            {podeFazer(estado, 'configurar_orcamento') && (
               <Link
                 to="/configuracoes"
                 className="botao botao--destaque"
@@ -160,7 +160,7 @@ export default function Inicio() {
             <div className="cartao__titulo">Limite de gastos</div>
 
             <BarraDeProgresso
-              rotulo="Do grupo"
+              rotulo="Total do mês"
               valor={`${dinheiro(resumo.limites.grupo.gasto, moeda)} de ${dinheiro(resumo.limites.grupo.limite, moeda)}`}
               percentual={resumo.limites.grupo.percentualNaBarra}
               nivel={resumo.limites.grupo.nivel}
@@ -179,7 +179,7 @@ export default function Inicio() {
                   valor={`${dinheiro(minhaSituacao.gasto, moeda)} de ${dinheiro(minhaSituacao.limite, moeda)}`}
                   percentual={minhaSituacao.percentualNaBarra}
                   nivel={minhaSituacao.nivel}
-                  rodapeEsquerda={`${percentual(minhaSituacao.percentualDoLimite)} do limite do grupo`}
+                  rodapeEsquerda={`${percentual(minhaSituacao.percentualDoLimite)} do limite total`}
                   rodapeDireita={
                     minhaSituacao.estourou
                       ? `${dinheiro(-minhaSituacao.restante, moeda)} acima`
@@ -192,13 +192,23 @@ export default function Inicio() {
             {resumo.limites.compartilhado.limite > 0 && (
               <div style={{ marginTop: 22 }}>
                 <BarraDeProgresso
-                  rotulo="Despesas da casa"
+                  rotulo="Despesas compartilhadas"
                   valor={`${dinheiro(resumo.limites.compartilhado.gasto, moeda)} de ${dinheiro(resumo.limites.compartilhado.limite, moeda)}`}
                   percentual={resumo.limites.compartilhado.percentualNaBarra}
                   nivel={resumo.limites.compartilhado.nivel}
                 />
               </div>
             )}
+
+            {/*
+              Sem esta linha, as três barras parecem três orçamentos
+              separados — quando na verdade a primeira contém as
+              outras duas.
+            */}
+            <p className="campo__dica" style={{ marginTop: 18 }}>
+              O <strong>total do mês</strong> é o bolo inteiro: ele já inclui os limites pessoais
+              de cada pessoa e as despesas compartilhadas.
+            </p>
           </div>
         )}
 

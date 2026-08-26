@@ -251,7 +251,7 @@ export default function Lancamentos() {
                   categoria?.nome,
                   forma?.nome,
                   perfis.length > 1 ? perfil?.nome : null,
-                  lancamento.compartilhado ? 'da casa' : null,
+                  lancamento.compartilhado ? 'compartilhada' : null,
                 ].filter(Boolean);
 
                 return (

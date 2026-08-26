@@ -18,6 +18,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 
 import Aviso from './components/Aviso.jsx';
 import BotaoTema from './components/BotaoTema.jsx';
+import ExigePermissao from './components/ExigePermissao.jsx';
 import Layout from './components/Layout.jsx';
 import Cartoes from './pages/Cartoes.jsx';
 import Configuracoes from './pages/Configuracoes.jsx';
@@ -137,12 +138,21 @@ function ComDados() {
           <Route
             path="patrimonio"
             element={
-              <Suspense fallback={<Carregando mensagem="Carregando gráficos…" />}>
-                <Patrimonio />
-              </Suspense>
+              <ExigePermissao chave="ver_patrimonio">
+                <Suspense fallback={<Carregando mensagem="Carregando gráficos…" />}>
+                  <Patrimonio />
+                </Suspense>
+              </ExigePermissao>
             }
           />
-          <Route path="emprestimos" element={<Emprestimos />} />
+          <Route
+            path="emprestimos"
+            element={
+              <ExigePermissao chave="ver_emprestimos">
+                <Emprestimos />
+              </ExigePermissao>
+            }
+          />
           <Route path="configuracoes" element={<Configuracoes />} />
           <Route path="*" element={<NaoEncontrada />} />
         </Route>

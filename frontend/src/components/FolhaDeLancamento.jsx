@@ -32,10 +32,10 @@ import {
 import Aviso from './Aviso.jsx';
 import Campo from './Campo.jsx';
 import CampoValor from './CampoValor.jsx';
-import DivisaoDaDespesa, {
+import CampoResponsavel, {
   diferencaDaDivisao,
   montarDivisao,
-} from './DivisaoDaDespesa.jsx';
+} from './CampoResponsavel.jsx';
 import Folha from './Folha.jsx';
 
 export default function FolhaDeLancamento({ aoFechar, lancamento }) {
@@ -84,7 +84,6 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
   );
   const [parcelas, setParcelas] = useState(lancamento?.parcelas?.total ?? 1);
   const [observacao, setObservacao] = useState(lancamento?.observacao ?? '');
-  const [mostrarMais, setMostrarMais] = useState(false);
   const [erro, setErro] = useState(null);
   const [confirmandoArquivar, setConfirmandoArquivar] = useState(false);
 
@@ -149,8 +148,23 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
   // o servidor recusaria, e o erro chegaria sem explicacao.
   const divisaoFecha = diferencaDaDivisao(divisao, valor) === 0;
 
+  /**
+   * O que e obrigatorio, e por que a tela checa antes do servidor.
+   *
+   * O servidor recusa de qualquer jeito -- essa e a garantia de
+   * verdade. Aqui a checagem existe so para o botao ficar cinza
+   * em vez de a pessoa preencher tudo, salvar e levar um erro
+   * generico de volta.
+   */
   const podeSalvar =
-    valorValido && descricao.trim().length > 0 && divisaoFecha && !salvando;
+    valorValido &&
+    descricao.trim().length > 0 &&
+    Boolean(data) &&
+    Boolean(categoriaId) &&
+    Boolean(formaId) &&
+    participantes.length > 0 &&
+    divisaoFecha &&
+    !salvando;
 
   async function enviar(evento) {
     evento.preventDefault();
@@ -228,6 +242,24 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
   return (
     <Folha titulo={editando ? 'Editar lançamento' : 'Novo lançamento'} aoFechar={aoFechar}>
       <form className="formulario" onSubmit={enviar}>
+        {/*
+          Categoria e forma passaram a ser obrigatórias. Sem
+          nenhuma cadastrada, o botão Salvar ficaria cinza para
+          sempre e ninguém descobriria o motivo.
+        */}
+        {(categorias.length === 0 || formas.length === 0) && (
+          <Aviso tipo="informacao">
+            <strong>Falta um cadastro antes de lançar.</strong>
+            <p style={{ margin: '6px 0 0', fontSize: 13.5 }}>
+              {categorias.length === 0 &&
+                `Nenhuma categoria de ${tipo}. Cadastre em Configurações → Categorias. `}
+              {formas.length === 0 &&
+                `Nenhuma forma marcada para ${tipo === 'receita' ? 'receber' : 'pagar'}. ` +
+                  'Cadastre em Contas e cartões.'}
+            </p>
+          </Aviso>
+        )}
+
         {/* ---- Despesa ou receita ---- */}
         <div className="segmentos" role="group" aria-label="Tipo do lançamento">
           <button
@@ -289,7 +321,7 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
             value={categoriaId}
             onChange={(e) => setCategoriaId(e.target.value)}
           >
-            <option value="">Sem categoria</option>
+            <option value="">Escolha uma categoria</option>
             {categorias.map((categoria) => (
               <option key={categoria.id} value={categoria.id}>
                 {categoria.icone} {categoria.nome}
@@ -301,13 +333,6 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
         <Campo
           id="forma"
           rotulo={tipo === 'receita' ? 'Forma de recebimento' : 'Forma de pagamento'}
-          dica={
-            formas.length === 0
-              ? tipo === 'receita'
-                ? 'Nenhuma forma marcada para receber. Cadastre em Contas e cartões.'
-                : 'Nenhuma forma marcada para pagar. Cadastre em Contas e cartões.'
-              : undefined
-          }
         >
           <select
             id="forma"
@@ -320,7 +345,7 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
               if (!cartoes.some((c) => c.id === e.target.value)) setParcelas(1);
             }}
           >
-            <option value="">Não informada</option>
+            <option value="">Escolha uma forma</option>
             {formas.map((forma) => (
               <option key={forma.id} value={forma.id}>
                 {forma.nome}
@@ -356,9 +381,10 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
           </Campo>
         )}
 
-        {/* ---- Divisão entre pessoas ---- */}
-        {tipo === 'despesa' && perfis.length > 1 && (
-          <DivisaoDaDespesa
+        {/* ---- Responsável ---- */}
+        {podeEscolherPerfil && (
+          <CampoResponsavel
+            tipo={tipo}
             perfis={perfis}
             moeda={moeda}
             valor={valor}
@@ -371,47 +397,16 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
           />
         )}
 
-        {/* ---- Campos menos usados ---- */}
-        {!mostrarMais ? (
-          <button
-            type="button"
-            className="botao botao--fantasma"
-            onClick={() => setMostrarMais(true)}
-          >
-            Mais opções
-          </button>
-        ) : (
-          <>
-            {podeEscolherPerfil && (
-              <Campo id="perfil" rotulo="De quem é este lançamento">
-                <select
-                  id="perfil"
-                  className="entrada"
-                  value={perfilId}
-                  onChange={(e) => trocarDono(e.target.value)}
-                >
-                  {perfis.map((perfil) => (
-                    <option key={perfil.id} value={perfil.id}>
-                      {perfil.nome}
-                    </option>
-                  ))}
-                </select>
-              </Campo>
-            )}
-
-            <Campo id="observacao" rotulo="Observação">
-              <textarea
-                id="observacao"
-                className="entrada"
-                rows={3}
-                value={observacao}
-                onChange={(e) => setObservacao(e.target.value)}
-                maxLength={500}
-                placeholder="Opcional"
-              />
-            </Campo>
-          </>
-        )}
+        <Campo id="observacao" rotulo="Observação" dica="Opcional.">
+          <textarea
+            id="observacao"
+            className="entrada"
+            rows={3}
+            value={observacao}
+            onChange={(e) => setObservacao(e.target.value)}
+            maxLength={500}
+          />
+        </Campo>
 
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
 

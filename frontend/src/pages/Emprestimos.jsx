@@ -240,11 +240,9 @@ function FolhaDeEmprestimo({ emprestimo, direcaoInicial, aoFechar }) {
   const editando = Boolean(emprestimo);
 
   const [direcao, setDirecao] = useState(emprestimo?.direcao ?? direcaoInicial ?? 'emprestei');
-  const [tipoContraparte, setTipoContraparte] = useState(
-    emprestimo?.contraparte?.tipo ?? 'externo',
-  );
-  const [nomeExterno, setNomeExterno] = useState(emprestimo?.contraparte?.nome ?? '');
-  const [perfilId, setPerfilId] = useState(emprestimo?.contraparte?.perfil_id ?? perfis[0]?.id ?? '');
+  // Um campo so: o nome de quem esta do outro lado, seja do
+  // grupo ou de fora. Ver nomeDaContraparte() em lib/emprestimos.
+  const [nome, setNome] = useState(() => nomeDaContraparte(emprestimo ?? {}, perfis));
   const [valor, setValor] = useState(emprestimo?.valor_original ?? null);
   const [data, setData] = useState(emprestimo?.data ?? hoje);
   const [prazo, setPrazo] = useState(emprestimo?.prazo_acordado ?? '');
@@ -255,7 +253,7 @@ function FolhaDeEmprestimo({ emprestimo, direcaoInicial, aoFechar }) {
   const podeSalvar =
     typeof valor === 'number' &&
     valor > 0 &&
-    (tipoContraparte === 'perfil' ? Boolean(perfilId) : nomeExterno.trim().length > 0) &&
+    nome.trim().length > 0 &&
     !salvando;
 
   async function enviar(evento) {
@@ -264,10 +262,7 @@ function FolhaDeEmprestimo({ emprestimo, direcaoInicial, aoFechar }) {
 
     const dados = {
       direcao,
-      contraparte:
-        tipoContraparte === 'perfil'
-          ? { tipo: 'perfil', perfil_id: perfilId }
-          : { tipo: 'externo', nome: nomeExterno.trim() },
+      contraparte: { nome: nome.trim() },
       valor_original: valor,
       data,
       prazo_acordado: prazo || null,
@@ -314,48 +309,22 @@ function FolhaDeEmprestimo({ emprestimo, direcaoInicial, aoFechar }) {
           autoFocus
         />
 
-        {perfis.length > 1 && (
-          <Campo id="tipo-contraparte" rotulo="Com quem">
-            <select
-              id="tipo-contraparte"
-              className="entrada"
-              value={tipoContraparte}
-              onChange={(e) => setTipoContraparte(e.target.value)}
-            >
-              <option value="externo">Alguém de fora do grupo</option>
-              <option value="perfil">Alguém do grupo</option>
-            </select>
-          </Campo>
-        )}
-
-        {tipoContraparte === 'perfil' ? (
-          <Campo id="perfil-contraparte" rotulo="Quem">
-            <select
-              id="perfil-contraparte"
-              className="entrada"
-              value={perfilId}
-              onChange={(e) => setPerfilId(e.target.value)}
-            >
-              {perfis.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome}
-                </option>
-              ))}
-            </select>
-          </Campo>
-        ) : (
-          <Campo id="nome-contraparte" rotulo="Nome">
-            <input
-              id="nome-contraparte"
-              className="entrada"
-              value={nomeExterno}
-              onChange={(e) => setNomeExterno(e.target.value)}
-              placeholder="Ex.: João"
-              maxLength={60}
-              required
-            />
-          </Campo>
-        )}
+        <Campo
+          id="nome-contraparte"
+          rotulo="Nome"
+          dica={direcao === 'emprestei' ? 'Para quem você emprestou.' : 'De quem você pegou.'}
+        >
+          <input
+            id="nome-contraparte"
+            className="entrada"
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Ex.: João"
+            maxLength={60}
+            autoComplete="off"
+            required
+          />
+        </Campo>
 
         <Campo id="data-emprestimo" rotulo="Data">
           <input

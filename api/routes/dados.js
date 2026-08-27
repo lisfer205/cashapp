@@ -241,12 +241,22 @@ export function registrarRotasDeDados(roteador) {
     const itens = brutos.map((bruto) => {
       const dados = validarLancamento(bruto, contexto);
 
-      if (!podeLancarPorOutros && dados.perfil_id !== contexto.sessao.perfil.id) {
-        throw new ErroHttp(
-          403,
-          'Você só pode registrar lançamentos no seu próprio perfil.',
-          'sem_permissao',
-        );
+      // Mesma regra do lancamento avulso: sem a permissao, so da
+      // para registrar para si mesmo, sozinho.
+      if (!podeLancarPorOutros) {
+        const envolvidos = new Set([
+          dados.perfil_id,
+          ...(dados.divisao ?? []).map((parte) => parte.perfil_id),
+        ]);
+        envolvidos.delete(contexto.sessao.perfil.id);
+
+        if (envolvidos.size > 0) {
+          throw new ErroHttp(
+            403,
+            'Você só pode registrar lançamentos para você mesmo.',
+            'sem_permissao',
+          );
+        }
       }
 
       return {

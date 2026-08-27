@@ -217,11 +217,31 @@ await teste('um grupo nao enxerga os dados do outro', async () => {
 console.log('\nLancamentos');
 
 let categoriaId;
+let categoriaDeReceitaId;
+let formaId;
 let lancamentoId;
 
-await teste('cria um lancamento', async () => {
+/**
+ * Categoria e forma sao obrigatorias em todo lancamento, entao
+ * precisam existir antes do primeiro teste desta secao.
+ */
+await teste('prepara categoria e forma para os lancamentos', async () => {
   const { dados: tudo } = await chamar('/api/dados', { perfil: admin });
-  categoriaId = tudo.categorias[0].id;
+
+  categoriaId = tudo.categorias.find((c) => c.tipo === 'despesa').id;
+  categoriaDeReceitaId = tudo.categorias.find((c) => c.tipo === 'receita').id;
+
+  const { dados } = await chamar('/api/formas-pagamento', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { tipo: 'conta_corrente', nome: 'Conta do teste' },
+  });
+
+  formaId = dados.item.id;
+  conferir(formaId, 'deveria ter criado a forma');
+});
+
+await teste('cria um lancamento', async () => {
 
   const { status, dados } = await chamar('/api/lancamentos', {
     metodo: 'POST',
@@ -233,7 +253,7 @@ await teste('cria um lancamento', async () => {
       descricao: 'Almoco',
       perfil_id: admin.id,
       categoria_id: categoriaId,
-      compartilhado: false,
+      forma_pagamento_id: formaId,
     },
   });
 
@@ -255,6 +275,8 @@ await teste('recusa valor em reais (decimal) no lugar de centavos', async () => 
       data: '2026-08-20',
       descricao: 'Almoco',
       perfil_id: admin.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
     },
   });
 
@@ -308,6 +330,8 @@ await teste('membro nao registra lancamento no perfil de outra pessoa', async ()
       data: '2026-08-20',
       descricao: 'Nao deveria passar',
       perfil_id: admin.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
     },
   });
 
@@ -325,6 +349,8 @@ await teste('membro registra no proprio perfil', async () => {
       data: '2026-08-21',
       descricao: 'Cafe',
       perfil_id: membro.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
     },
   });
 
@@ -342,6 +368,7 @@ await teste('edita um lancamento', async () => {
       descricao: 'Almoco (corrigido)',
       perfil_id: admin.id,
       categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
     },
   });
 
@@ -375,6 +402,8 @@ await teste('divisao entre pessoas e aceita e devolvida', async () => {
       data: '2026-08-22',
       descricao: 'Jantar rachado',
       perfil_id: admin.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
       divisao: [
         { perfil_id: admin.id, valor: 10000 },
         { perfil_id: membro.id, valor: 10000 },
@@ -399,6 +428,8 @@ await teste('divisao que nao soma o valor e recusada', async () => {
       data: '2026-08-22',
       descricao: 'Divisao torta',
       perfil_id: admin.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
       divisao: [
         { perfil_id: admin.id, valor: 10000 },
         { perfil_id: membro.id, valor: 5000 },
@@ -420,6 +451,8 @@ await teste('a mesma pessoa duas vezes na divisao e recusada', async () => {
       data: '2026-08-22',
       descricao: 'Divisao repetida',
       perfil_id: admin.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
       divisao: [
         { perfil_id: admin.id, valor: 10000 },
         { perfil_id: admin.id, valor: 10000 },
@@ -441,6 +474,8 @@ await teste('divisao com uma pessoa so vira null', async () => {
       data: '2026-08-22',
       descricao: 'Divisao de um',
       perfil_id: admin.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
       divisao: [{ perfil_id: admin.id, valor: 20000 }],
     },
   });
@@ -459,6 +494,8 @@ await teste('receita nao aceita divisao', async () => {
       data: '2026-08-22',
       descricao: 'Salario',
       perfil_id: admin.id,
+      categoria_id: categoriaDeReceitaId,
+      forma_pagamento_id: formaId,
       divisao: [
         { perfil_id: admin.id, valor: 10000 },
         { perfil_id: membro.id, valor: 10000 },
@@ -479,6 +516,8 @@ await teste('lancamento guarda quem digitou', async () => {
       data: '2026-08-23',
       descricao: 'Lancado em nome de outra pessoa',
       perfil_id: membro.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
     },
   });
 
@@ -498,6 +537,8 @@ await teste('a despesa dividida chega a quem nao ve lancamentos alheios', async 
       data: '2026-08-24',
       descricao: 'Jantar com o membro',
       perfil_id: admin.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
       divisao: [
         { perfil_id: admin.id, valor: 10000 },
         { perfil_id: membro.id, valor: 10000 },
@@ -509,6 +550,65 @@ await teste('a despesa dividida chega a quem nao ve lancamentos alheios', async 
   const chegou = soDele.lancamentos.some((l) => l.id === criado.item.id);
 
   conferir(chegou, 'a despesa dividida deveria aparecer para quem participa dela');
+});
+
+await teste('membro sem permissao nao divide despesa com ninguem', async () => {
+  // A permissao passou a controlar o campo inteiro: escolher
+  // outra pessoa e dividir sao a mesma coisa agora.
+  const { status, dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: membro,
+    corpo: {
+      tipo: 'despesa',
+      valor: 20000,
+      data: '2026-08-25',
+      descricao: 'Divisao sem permissao',
+      perfil_id: membro.id,
+      categoria_id: categoriaId,
+      forma_pagamento_id: formaId,
+      divisao: [
+        { perfil_id: membro.id, valor: 10000 },
+        { perfil_id: admin.id, valor: 10000 },
+      ],
+    },
+  });
+
+  conferirIgual(status, 403, 'status');
+  conferirIgual(dados.erro.codigo, 'sem_permissao', 'codigo do erro');
+});
+
+await teste('lancamento sem categoria e recusado', async () => {
+  const { status } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 1000,
+      data: '2026-08-25',
+      descricao: 'Sem categoria',
+      perfil_id: admin.id,
+      forma_pagamento_id: formaId,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+});
+
+await teste('lancamento sem forma e recusado', async () => {
+  const { status } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 1000,
+      data: '2026-08-25',
+      descricao: 'Sem forma',
+      perfil_id: admin.id,
+      categoria_id: categoriaId,
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
 });
 
 await teste('grava um parcelamento em lote', async () => {
@@ -523,6 +623,8 @@ await teste('grava um parcelamento em lote', async () => {
     data,
     descricao: 'Geladeira',
     perfil_id: admin.id,
+    categoria_id: categoriaId,
+    forma_pagamento_id: formaId,
     parcelas: { total: 3, numero: indice + 1, id_grupo_parcelamento: 'compra-geladeira' },
   }));
 
@@ -1182,6 +1284,8 @@ await teste('nao se recebe salario por cartao de credito', async () => {
       data: '2026-08-01',
       descricao: 'Salario',
       perfil_id: admin.id,
+      categoria_id: categoriaDeReceitaId,
+      forma_pagamento_id: formaId,
       categoria_id: categoriaDeReceita.id,
       forma_pagamento_id: cartao.id,
     },
@@ -1213,6 +1317,8 @@ await teste('conta corrente serve para pagar e receber', async () => {
       data: '2026-08-01',
       descricao: 'Salario',
       perfil_id: admin.id,
+      categoria_id: categoriaDeReceitaId,
+      forma_pagamento_id: formaId,
       categoria_id: categoriaDeReceita.id,
       forma_pagamento_id: criacao.dados.item.id,
     },

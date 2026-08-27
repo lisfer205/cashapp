@@ -133,6 +133,21 @@ function normalizarEstado(estado) {
     if (lancamento.divisao === undefined) lancamento.divisao = null;
   }
 
+  /**
+   * O bem tinha um dono so, e "compartilhado" no lugar de dizer
+   * de quem era. Vira uma lista de responsaveis -- vazia quando
+   * era compartilhado, porque aqui nao da para saber quem sao os
+   * perfis do grupo (eles moram no outro arquivo). Quem le
+   * resolve a lista vazia como "todo mundo".
+   */
+  for (const bem of estado.patrimonio ?? []) {
+    if (Array.isArray(bem.responsaveis)) continue;
+
+    bem.responsaveis =
+      bem.perfil_id && bem.perfil_id !== 'compartilhado' ? [bem.perfil_id] : [];
+    delete bem.perfil_id;
+  }
+
   for (const categoria of estado.categorias ?? []) {
     // Antes de existir categoria de receita, tudo era despesa.
     if (!categoria.tipo) categoria.tipo = 'despesa';

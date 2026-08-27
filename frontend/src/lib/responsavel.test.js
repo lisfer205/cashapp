@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   diferencaDaDivisao,
   montarDivisao,
-} from '../components/DivisaoDaDespesa.jsx';
+} from '../components/CampoResponsavel.jsx';
 import {
   ehDividido,
   filtrar,

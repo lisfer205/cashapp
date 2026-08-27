@@ -71,11 +71,18 @@ export function estaAtrasado(emprestimo, hoje) {
 export function nomeDaContraparte(emprestimo, perfis = []) {
   const contraparte = emprestimo.contraparte ?? {};
 
-  if (contraparte.tipo === 'perfil') {
+  if (contraparte.nome) return contraparte.nome;
+
+  /**
+   * Emprestimo antigo, de quando a contraparte podia ser um perfil
+   * do grupo. Resolve o nome uma vez, na leitura, para nenhum
+   * registro aparecer em branco.
+   */
+  if (contraparte.perfil_id) {
     return perfis.find((p) => p.id === contraparte.perfil_id)?.nome ?? 'Alguém do grupo';
   }
 
-  return contraparte.nome ?? 'Não informado';
+  return 'Não informado';
 }
 
 /**

@@ -103,12 +103,13 @@ export function validarLancamento(bruto, { estado, perfisIds }) {
 
   const tipo = opcao(dados.tipo, 'o tipo do lançamento', ['despesa', 'receita']);
 
-  const categoriaId = referencia(dados.categoria_id, 'a categoria', idsDe(estado.categorias), {
-    obrigatorio: false,
-  });
+  // Categoria e forma passaram a ser obrigatorias: sem elas o
+  // lancamento nao entra em nenhum resumo por categoria nem em
+  // nenhuma fatura, e vira um numero solto que ninguem explica.
+  const categoriaId = referencia(dados.categoria_id, 'a categoria', idsDe(estado.categorias));
 
   // Categoria de receita nao serve para despesa, e vice-versa.
-  if (categoriaId) {
+  {
     const categoria = (estado.categorias ?? []).find((c) => c.id === categoriaId);
     const tipoDaCategoria = categoria?.tipo ?? 'despesa';
 
@@ -125,11 +126,10 @@ export function validarLancamento(bruto, { estado, perfisIds }) {
     dados.forma_pagamento_id,
     tipo === 'receita' ? 'a forma de recebimento' : 'a forma de pagamento',
     idsDe(estado.formas_pagamento),
-    { obrigatorio: false },
   );
 
   // Nao se recebe salario por cartao de credito.
-  if (formaId) {
+  {
     const forma = (estado.formas_pagamento ?? []).find((f) => f.id === formaId);
     const usoNecessario = tipo === 'receita' ? 'recebimento' : 'pagamento';
     const usos = forma?.usos ?? usosPadrao(forma?.tipo);
@@ -391,13 +391,20 @@ export function validarAporte(bruto, { perfisIds }) {
 export function validarPatrimonio(bruto, { perfisIds }) {
   const dados = corpoObjeto(bruto);
 
-  // "compartilhado" e um dono valido, alem dos perfis de verdade.
-  const donos = [...perfisIds, 'compartilhado'];
+  /**
+   * Responsaveis pelo bem, como no lancamento.
+   *
+   * Existia um dono unico com o valor especial "compartilhado" --
+   * que nao era uma pessoa, era a ausencia de dono, e aparecia no
+   * ranking ao lado das pessoas como se fosse uma. Agora o carro
+   * do casal simplesmente tem as duas pessoas marcadas.
+   */
+  const responsaveis = validarResponsaveis(dados.responsaveis ?? dados.perfil_id, perfisIds);
 
   return {
     nome: texto(dados.nome, 'o nome do bem', { min: 1, max: 60 }),
     tipo: opcao(dados.tipo, 'o tipo', TIPOS_DE_PATRIMONIO),
-    perfil_id: referencia(dados.perfil_id, 'o dono', donos, { obrigatorio: false }) ?? 'compartilhado',
+    responsaveis,
     valor_atual: inteiro(dados.valor_atual, 'o valor atual', { min: 0, max: VALOR_MAXIMO }),
     data_aquisicao: dataIso(dados.data_aquisicao, 'a data de aquisição', { obrigatorio: false }),
     valor_aquisicao: inteiro(dados.valor_aquisicao, 'o valor de aquisição', {
@@ -430,21 +437,22 @@ export function validarAvaliacao(bruto) {
 // Emprestimo
 // ---------------------------------------------------------------
 
-export function validarEmprestimo(bruto, { perfisIds }) {
+/**
+ * A contraparte de um emprestimo e so um nome.
+ *
+ * Existia um seletor "alguem do grupo / alguem de fora", e o
+ * primeiro caso guardava o perfil_id. Ninguem consumia essa
+ * ligacao: nenhuma tela cruza emprestimo com limite ou lancamento.
+ * Era um campo estruturado que so custava tres cliques a mais na
+ * hora de cadastrar.
+ */
+export function validarEmprestimo(bruto) {
   const dados = corpoObjeto(bruto);
   const contraparteBruta = corpoObjeto(dados.contraparte ?? {});
-  const tipoContraparte = opcao(contraparteBruta.tipo, 'o tipo da contraparte', [
-    'perfil',
-    'externo',
-  ]);
 
-  const contraparte =
-    tipoContraparte === 'perfil'
-      ? { tipo: 'perfil', perfil_id: referencia(contraparteBruta.perfil_id, 'o perfil', perfisIds) }
-      : {
-          tipo: 'externo',
-          nome: texto(contraparteBruta.nome, 'o nome da pessoa', { min: 1, max: 60 }),
-        };
+  const contraparte = {
+    nome: texto(contraparteBruta.nome ?? dados.nome, 'o nome da pessoa', { min: 1, max: 60 }),
+  };
 
   return {
     direcao: opcao(dados.direcao, 'a direção', DIRECOES_DE_EMPRESTIMO),
@@ -464,6 +472,49 @@ export function validarPagamento(bruto) {
     data: dataIso(dados.data, 'a data do pagamento'),
     valor: inteiro(dados.valor, 'o valor pago', { min: 1, max: VALOR_MAXIMO }),
   };
+}
+
+/**
+ * Lista de perfis responsaveis por um bem.
+ *
+ * Aceita tambem o formato antigo (um id so, ou "compartilhado"),
+ * porque a mesma funcao valida o que vem de um backup restaurado.
+ *
+ * @param {unknown} bruto
+ * @param {string[]} perfisIds
+ * @returns {string[]}
+ */
+export function validarResponsaveis(bruto, perfisIds) {
+  // Formato antigo: "compartilhado" queria dizer "de todo mundo".
+  if (bruto === 'compartilhado' || bruto === null || bruto === undefined) {
+    return [...perfisIds];
+  }
+
+  if (typeof bruto === 'string') {
+    return [referencia(bruto, 'o responsável', perfisIds)];
+  }
+
+  const ids = lista(bruto, 'os responsáveis', { max: 40 });
+
+  if (ids.length === 0) {
+    throw new ErroHttp(400, 'Escolha ao menos um responsável.', 'sem_responsavel');
+  }
+
+  const vistos = new Set();
+
+  for (const bruta of ids) {
+    const id = referencia(bruta, 'o responsável', perfisIds);
+    if (vistos.has(id)) {
+      throw new ErroHttp(
+        400,
+        'A mesma pessoa apareceu duas vezes entre os responsáveis.',
+        'responsavel_repetido',
+      );
+    }
+    vistos.add(id);
+  }
+
+  return [...vistos];
 }
 
 // ---------------------------------------------------------------

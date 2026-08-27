@@ -89,6 +89,12 @@ um lançamento só, com uma divisão dizendo quanto pesa no limite de cada parti
 soma das partes bate no centavo com o valor. Por isso as fatias dos perfis precisam somar
 exatamente 100%: percentual sem dono seria limite que ninguém pode gastar.
 
+**Um campo por pergunta.** "De quem é este lançamento" e "dividir esta despesa com" diziam
+quase a mesma coisa por caminhos diferentes, e quem preenchia tinha que adivinhar qual usar.
+Viraram um só: **Responsáveis**. O mesmo aconteceu no patrimônio, onde "Compartilhado"
+aparecia no ranking ao lado das pessoas como se fosse uma, e nos empréstimos, onde três
+campos em cascata guardavam uma ligação que nenhuma tela consumia.
+
 ---
 
 ## Andamento
@@ -99,7 +105,7 @@ exatamente 100%: percentual sem dono seria limite que ninguém pode gastar.
 | 1 — Esqueleto | ✅ concluída |
 | 2 — Backend e login por passkey | ✅ concluída |
 | 3 — Cálculos e testes | ✅ concluída |
-| 4 — Telas do aplicativo | ✅ concluída — 396 + 70 testes |
+| 4 — Telas do aplicativo | ✅ concluída — 402 + 74 testes |
 | 5 — PWA | ⬜ |
 | 6 — APK Android | ⬜ |
 | 7 — Documentação final | ⬜ |

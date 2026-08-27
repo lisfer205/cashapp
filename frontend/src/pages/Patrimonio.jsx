@@ -48,7 +48,7 @@ import { MOLDURA, corDoPerfil, useTemaAtual } from '../lib/paleta.js';
 import {
   TIPOS_DE_PATRIMONIO,
   patrimonioLiquido,
-  porPerfil,
+  porBem,
   porTipo,
   rentabilidade,
   valorEhEstimado,
@@ -120,7 +120,7 @@ export default function Patrimonio() {
   }, [bens, estado.emprestimos, hoje]);
 
   const tipos = useMemo(() => porTipo(bens, hoje), [bens, hoje]);
-  const donos = useMemo(() => porPerfil(bens, hoje, perfis), [bens, hoje, perfis]);
+  const ranking = useMemo(() => porBem(bens, hoje, perfis), [bens, hoje, perfis]);
 
   const temEstimativa = bens.some((bem) => valorEhEstimado(bem, hoje));
   const cores = MOLDURA[tema];
@@ -257,21 +257,17 @@ export default function Patrimonio() {
             </div>
           )}
 
-          {donos.length > 1 && (
+          {ranking.length > 1 && (
             <div className="cartao">
-              <div className="cartao__titulo">Por pessoa</div>
+              <div className="cartao__titulo">Seus bens, do maior para o menor</div>
               <Ranking
-                itens={donos.map((d) => ({
-                  chave: d.perfil_id,
-                  nome: d.nome,
-                  valor: d.total,
-                  cor:
-                    d.perfil_id === 'compartilhado'
-                      ? undefined
-                      : corDoPerfil(
-                          perfis.find((p) => p.id === d.perfil_id),
-                          tema,
-                        ),
+                itens={ranking.map((bem) => ({
+                  chave: bem.id,
+                  nome: bem.nome,
+                  icone: TIPOS_DE_PATRIMONIO[bem.tipo]?.icone,
+                  valor: bem.total,
+                  // Quem responde pelo bem, na propria linha.
+                  detalhe: bem.donos.map((d) => d.nome).join(' · '),
                 }))}
                 total={liquido.bens}
                 formatarValor={(valor) => dinheiro(valor, moeda)}
@@ -397,7 +393,15 @@ function FolhaDeBem({ bem, aoFechar }) {
 
   const [nome, setNome] = useState(bem?.nome ?? '');
   const [tipo, setTipo] = useState(bem?.tipo ?? 'poupanca');
-  const [donoId, setDonoId] = useState(bem?.perfil_id ?? 'compartilhado');
+  /**
+   * Responsaveis pelo bem, como no lancamento. Um bem antigo sem
+   * lista (era "compartilhado") reabre com todo mundo marcado.
+   */
+  const [responsaveis, setResponsaveis] = useState(() =>
+    Array.isArray(bem?.responsaveis) && bem.responsaveis.length > 0
+      ? bem.responsaveis
+      : perfis.map((p) => p.id),
+  );
   const [valorAtual, setValorAtual] = useState(bem?.valor_atual ?? null);
   const [dataAquisicao, setDataAquisicao] = useState(bem?.data_aquisicao ?? '');
   const [valorAquisicao, setValorAquisicao] = useState(bem?.valor_aquisicao ?? null);
@@ -415,7 +419,7 @@ function FolhaDeBem({ bem, aoFechar }) {
     const dados = {
       nome: nome.trim(),
       tipo,
-      perfil_id: donoId,
+      responsaveis,
       valor_atual: valorAtual,
       data_aquisicao: dataAquisicao || null,
       valor_aquisicao: valorAquisicao ?? null,
@@ -532,20 +536,36 @@ function FolhaDeBem({ bem, aoFechar }) {
         )}
 
         {perfis.length > 1 && (
-          <Campo id="dono-bem" rotulo="De quem é">
-            <select
-              id="dono-bem"
-              className="entrada"
-              value={donoId}
-              onChange={(e) => setDonoId(e.target.value)}
-            >
-              <option value="compartilhado">Compartilhado</option>
-              {perfis.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome}
-                </option>
-              ))}
-            </select>
+          <Campo
+            id="responsaveis-bem"
+            rotulo="Responsáveis"
+            dica="Marque quem responde por este bem."
+          >
+            <div className="responsavel__pessoas">
+              {perfis.map((perfil) => {
+                const marcado = responsaveis.includes(perfil.id);
+                return (
+                  <label key={perfil.id} className="caixa caixa--linha">
+                    <input
+                      type="checkbox"
+                      checked={marcado}
+                      onChange={() =>
+                        setResponsaveis((atuais) =>
+                          // Bem sem responsável não existe: desmarcar
+                          // o último não faz nada.
+                          marcado
+                            ? atuais.length === 1
+                              ? atuais
+                              : atuais.filter((id) => id !== perfil.id)
+                            : [...atuais, perfil.id],
+                        )
+                      }
+                    />
+                    <span className="caixa__titulo">{perfil.nome}</span>
+                  </label>
+                );
+              })}
+            </div>
           </Campo>
         )}
 

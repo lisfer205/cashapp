@@ -45,6 +45,8 @@ export default function Ranking({ itens, total, formatarValor, vazio }) {
             </span>
           </div>
 
+          {item.detalhe && <div className="ranking__detalhe">{item.detalhe}</div>}
+
           <div className="ranking__trilho">
             <div
               className="ranking__marca"

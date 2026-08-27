@@ -23,6 +23,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { useDados } from '../store/dados.js';
+import FolhaDeLancamento from '../components/FolhaDeLancamento.jsx';
 import Cartoes from './Cartoes.jsx';
 import Configuracoes from './Configuracoes.jsx';
 import Emprestimos from './Emprestimos.jsx';
@@ -256,7 +257,7 @@ function estadoCheio() {
         id: 'b1',
         nome: 'Onix',
         tipo: 'veiculo',
-        perfil_id: 'p1',
+        responsaveis: ['p1', 'p2'],
         valor_atual: 8000000,
         data_aquisicao: '2025-08-25',
         valor_aquisicao: 8000000,
@@ -268,7 +269,7 @@ function estadoCheio() {
       {
         id: 'e1',
         direcao: 'emprestei',
-        contraparte: { tipo: 'externo', nome: 'João' },
+        contraparte: { nome: 'João' },
         valor_original: 100000,
         data: '2026-06-01',
         prazo_acordado: '2026-07-01',
@@ -435,6 +436,38 @@ describe('as barras de limite de cada pessoa', () => {
 
     expect(screen.getByText('Seu limite pessoal')).toBeTruthy();
     expect(screen.queryByText('Luis')).toBeNull();
+  });
+});
+
+describe('responsável e obrigatoriedade no lançamento', () => {
+  beforeEach(() => useDados.setState(estadoCheio()));
+
+  it('não existe mais o botão "Mais opções"', () => {
+    montar(() => <FolhaDeLancamento aoFechar={() => {}} />);
+
+    expect(screen.queryByText('Mais opções')).toBeNull();
+    // A observação, que antes vivia escondida atrás dele.
+    expect(screen.getByLabelText(/Observação/)).toBeTruthy();
+  });
+
+  it('quem pode escolher o responsável vê o campo', () => {
+    montar(() => <FolhaDeLancamento aoFechar={() => {}} />);
+
+    expect(screen.getByText('Responsáveis')).toBeTruthy();
+  });
+
+  it('sem a permissão, o campo de responsável nem aparece', () => {
+    const permissoes = { ...TODAS_AS_PERMISSOES, lancar_por_outros: false };
+    useDados.setState({
+      ...estadoCheio(),
+      perfil: { ...OUTRO, permissoes },
+      permissoes,
+    });
+
+    montar(() => <FolhaDeLancamento aoFechar={() => {}} />);
+
+    expect(screen.queryByText('Responsáveis')).toBeNull();
+    expect(screen.queryByText('Responsável')).toBeNull();
   });
 });
 

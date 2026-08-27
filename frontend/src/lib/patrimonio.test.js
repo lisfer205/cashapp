@@ -5,6 +5,7 @@ import {
   evolucao,
   familiaDoTipo,
   patrimonioLiquido,
+  porBem,
   porPerfil,
   porTipo,
   rentabilidade,
@@ -196,8 +197,9 @@ describe('patrimônio líquido', () => {
   const itens = [
     {
       id: 'ap',
+      nome: 'Apartamento',
       tipo: 'imovel',
-      perfil_id: 'compartilhado',
+      responsaveis: ['p1', 'p2'],
       data_aquisicao: '2020-01-01',
       valor_aquisicao: 30000000,
       valor_atual: 30000000,
@@ -205,8 +207,9 @@ describe('patrimônio líquido', () => {
     },
     {
       id: 'cdb',
+      nome: 'CDB',
       tipo: 'cdb',
-      perfil_id: 'p1',
+      responsaveis: ['p1'],
       data_aquisicao: '2026-01-01',
       valor_aquisicao: 1000000,
       valor_atual: 1000000,
@@ -247,11 +250,45 @@ describe('patrimônio líquido', () => {
     expect(grupos.reduce((s, g) => s + g.percentual, 0)).toBeCloseTo(100, 5);
   });
 
-  it('agrupa por dono, tratando o que é do casal', () => {
-    const grupos = porPerfil(itens, '2026-08-25', [{ id: 'p1', nome: 'Luis' }]);
+  const perfis = [
+    { id: 'p1', nome: 'Luis' },
+    { id: 'p2', nome: 'Ana' },
+  ];
 
-    expect(grupos.find((g) => g.perfil_id === 'compartilhado').nome).toBe('Compartilhado');
-    expect(grupos.find((g) => g.perfil_id === 'p1').nome).toBe('Luis');
+  it('lista os bens do maior para o menor, com os donos', () => {
+    const lista = porBem(itens, '2026-08-25', perfis);
+
+    expect(lista[0].nome).toBe('Apartamento');
+    expect(lista[0].donos.map((d) => d.nome)).toEqual(['Luis', 'Ana']);
+    expect(lista[1].nome).toBe('CDB');
+    expect(lista.reduce((s, i) => s + i.percentual, 0)).toBeCloseTo(100, 5);
+  });
+
+  it('divide o valor do bem igualmente entre os responsáveis', () => {
+    const grupos = porPerfil(itens, '2026-08-25', perfis);
+
+    const luis = grupos.find((g) => g.perfil_id === 'p1');
+    const ana = grupos.find((g) => g.perfil_id === 'p2');
+
+    // Metade do apartamento para cada, e o CDB inteiro do Luis.
+    expect(ana.total).toBe(22500000);
+    expect(luis.total).toBe(22500000 + 1100000);
+  });
+
+  it('a soma das pessoas bate com o total dos bens', () => {
+    const grupos = porPerfil(itens, '2026-08-25', perfis);
+    const soma = grupos.reduce((total, g) => total + g.total, 0);
+
+    expect(soma).toBe(45000000 + 1100000);
+  });
+
+  it('bem sem responsáveis é de todo mundo', () => {
+    // E o que sobra de um bem antigo marcado como compartilhado.
+    const orfao = [{ ...itens[1], responsaveis: [] }];
+    const grupos = porPerfil(orfao, '2026-08-25', perfis);
+
+    expect(grupos).toHaveLength(2);
+    expect(grupos[0].total).toBe(550000);
   });
 
   it('monta a série de evolução', () => {

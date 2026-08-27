@@ -1,24 +1,30 @@
 /**
  * ===============================================================
- * Divisão de uma despesa entre pessoas
+ * Responsável por um lançamento
  *
- * O caso que isto resolve: duas pessoas jantam fora, a conta dá
- * R$ 200, e cada uma deve sentir R$ 100 no próprio limite. O
- * lançamento continua sendo um só — quem divide é este campo.
+ * Um campo só, no lugar dos dois que existiam antes ("de quem é
+ * este lançamento" e "dividir esta despesa com"). Eles diziam
+ * quase a mesma coisa por caminhos diferentes, e quem preenchia
+ * precisava adivinhar qual usar.
  *
- * São dois níveis, e o segundo fica escondido de propósito:
+ * DESPESA aceita várias pessoas: a conta do restaurante é de quem
+ * jantou. O valor divide igualmente entre as marcadas, e o botão
+ * "valores diferentes" abre o caso raro (um bebeu, o outro não).
  *
- *   1. marcar quem participou → divide igualmente
- *   2. ligar "valores diferentes" → digitar quanto cada um pagou
+ * RECEITA aceita uma pessoa só. Não existe limite de receber,
+ * então dividir não mudaria nenhum número — só daria trabalho.
  *
- * O nível 2 é o caso raro (um bebeu, o outro não). Deixá-lo
- * sempre visível cobraria atenção de todo mundo por causa de uma
- * minoria dos lançamentos.
+ * QUEM PODE MARCAR OUTRA PESSOA
  *
- * A soma das partes tem que bater com o valor no centavo. Quando
- * não bate, este componente diz quanto falta ou quanto sobra e
- * avisa quem chamou para bloquear o salvamento — em vez de deixar
- * o servidor recusar depois, sem a pessoa entender o motivo.
+ * Só quem tem "lancar_por_outros". Sem a permissão, o campo nem
+ * aparece: a pessoa lança para si mesma e pronto. Com ela, marca
+ * quem quiser — inclusive sem se incluir, que é lançar em nome de
+ * outra pessoa.
+ *
+ * A soma das partes bate com o valor no centavo. Quando não bate,
+ * este componente diz quanto falta e avisa quem chamou para
+ * travar o salvamento, em vez de deixar o servidor recusar depois
+ * sem a pessoa entender o motivo.
  * ===============================================================
  */
 
@@ -26,10 +32,11 @@ import { useEffect, useMemo } from 'react';
 
 import { ratear } from '../lib/dinheiro.js';
 import { dinheiro } from '../lib/formato.js';
+import Campo from './Campo.jsx';
 import CampoValor from './CampoValor.jsx';
 
 /**
- * Calcula as partes de cada participante.
+ * Calcula as partes de cada responsável.
  *
  * Exportada para quem salva o lançamento usar exatamente a mesma
  * conta que a tela mostrou — nada pior que ver R$ 66,67 na tela e
@@ -62,7 +69,8 @@ export function diferencaDaDivisao(divisao, valor) {
   return (valor ?? 0) - soma;
 }
 
-export default function DivisaoDaDespesa({
+export default function CampoResponsavel({
+  tipo,
   perfis,
   moeda,
   valor,
@@ -73,6 +81,8 @@ export default function DivisaoDaDespesa({
   valoresManuais,
   aoMudarValoresManuais,
 }) {
+  const varias = tipo === 'despesa';
+
   const divisao = useMemo(
     () => montarDivisao({ participantes, valor, manual, valoresManuais }),
     [participantes, valor, manual, valoresManuais],
@@ -98,11 +108,17 @@ export default function DivisaoDaDespesa({
     aoMudarValoresManuais(inicial);
   }, [manual, participantes, valor, valoresManuais, aoMudarValoresManuais]);
 
-  function alternarParticipante(perfilId) {
+  function alternar(perfilId) {
+    // Receita: trocar de responsável, nunca acumular.
+    if (!varias) {
+      aoMudarParticipantes([perfilId]);
+      return;
+    }
+
     const jaEsta = participantes.includes(perfilId);
 
-    // Ninguém pode ficar de fora de tudo: sem participante, não
-    // existe despesa. Desmarcar o último não faz nada.
+    // Ninguém pode ficar de fora de tudo: lançamento sem
+    // responsável não existe. Desmarcar o último não faz nada.
     if (jaEsta && participantes.length === 1) return;
 
     aoMudarParticipantes(
@@ -110,29 +126,33 @@ export default function DivisaoDaDespesa({
     );
   }
 
-  const dividindo = participantes.length > 1;
+  const dividindo = varias && participantes.length > 1;
 
   return (
-    <div className="divisao">
-      <div className="campo__rotulo">Dividir esta despesa com</div>
-
-      <div className="divisao__pessoas">
+    <Campo
+      id="responsavel"
+      rotulo={varias ? 'Responsáveis' : 'Responsável'}
+      dica={
+        varias
+          ? 'Marque todas as pessoas que participaram. O valor divide entre elas.'
+          : 'De quem é esta receita.'
+      }
+    >
+      <div className="responsavel__pessoas">
         {perfis.map((perfil) => {
           const marcado = participantes.includes(perfil.id);
           return (
             <label key={perfil.id} className="caixa caixa--linha">
               <input
-                type="checkbox"
+                type={varias ? 'checkbox' : 'radio'}
+                name="responsavel"
                 checked={marcado}
-                onChange={() => alternarParticipante(perfil.id)}
+                onChange={() => alternar(perfil.id)}
               />
               <span className="caixa__titulo">{perfil.nome}</span>
               {marcado && !manual && dividindo && (
-                <span className="divisao__parte">
-                  {dinheiro(
-                    divisao.find((p) => p.perfil_id === perfil.id)?.valor ?? 0,
-                    moeda,
-                  )}
+                <span className="responsavel__parte">
+                  {dinheiro(divisao.find((p) => p.perfil_id === perfil.id)?.valor ?? 0, moeda)}
                 </span>
               )}
             </label>
@@ -140,11 +160,7 @@ export default function DivisaoDaDespesa({
         })}
       </div>
 
-      {!dividindo ? (
-        <p className="campo__dica">
-          Só você marcado: a despesa desconta inteira do seu limite.
-        </p>
-      ) : (
+      {dividindo && (
         <>
           <label className="caixa">
             <input
@@ -161,7 +177,7 @@ export default function DivisaoDaDespesa({
           </label>
 
           {manual && (
-            <div className="divisao__valores">
+            <div className="responsavel__valores">
               {participantes.map((perfilId) => {
                 const perfil = perfis.find((p) => p.id === perfilId);
                 return (
@@ -189,6 +205,6 @@ export default function DivisaoDaDespesa({
           )}
         </>
       )}
-    </div>
+    </Campo>
   );
 }

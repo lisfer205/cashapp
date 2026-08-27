@@ -35,8 +35,10 @@ export const PERMISSOES = {
   },
   lancar_por_outros: {
     grupo: 'Lançar',
-    rotulo: 'Registrar em nome de outra pessoa',
-    descricao: 'Útil para quem organiza as contas da família sozinho.',
+    rotulo: 'Escolher o responsável do lançamento',
+    descricao:
+      'Permite lançar em nome de outra pessoa e dividir uma despesa. ' +
+      'Sem isso, a pessoa só registra para si mesma.',
     padrao: false,
   },
   editar_lancamento_alheio: {

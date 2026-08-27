@@ -21,7 +21,7 @@
  */
 
 import { anosEntre } from './datas.js';
-import { percentualEntre, somarPor } from './dinheiro.js';
+import { percentualEntre, ratear, somarPor } from './dinheiro.js';
 
 export const TIPOS_DE_PATRIMONIO = {
   // ---- Financeiro ----
@@ -202,25 +202,78 @@ export function porTipo(itens, data) {
   return lista.map((g) => ({ ...g, percentual: percentualEntre(g.total, total) }));
 }
 
-/** Agrupa por dono, incluindo o que e do casal. */
+/**
+ * Os responsaveis de um bem, ja resolvidos.
+ *
+ * Lista vazia quer dizer "de todo mundo" -- e o que sobra de um
+ * bem antigo marcado como compartilhado, quando o arquivo de
+ * dados nao sabia quem eram os perfis do grupo.
+ */
+export function responsaveisDoBem(item, perfis = []) {
+  const ids = Array.isArray(item.responsaveis) ? item.responsaveis : [];
+  const escolhidos = ids.length > 0 ? ids : perfis.map((p) => p.id);
+
+  return escolhidos.map((id) => ({
+    id,
+    nome: perfis.find((p) => p.id === id)?.nome ?? 'Perfil removido',
+  }));
+}
+
+/**
+ * Um bem por linha, do mais caro para o mais barato.
+ *
+ * Antes isto agrupava por dono. O problema e que "Compartilhado"
+ * aparecia no ranking ao lado das pessoas, como se fosse uma --
+ * e, no patrimonio, o que interessa e o bem e quanto ele vale,
+ * nao a fatia de cada um.
+ */
+export function porBem(itens, data, perfis = []) {
+  const lista = itens
+    .filter((item) => !item.arquivado)
+    .map((item) => ({
+      id: item.id,
+      nome: item.nome,
+      tipo: item.tipo,
+      total: valorEm(item, data),
+      donos: responsaveisDoBem(item, perfis),
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  const total = lista.reduce((soma, item) => soma + item.total, 0);
+
+  return lista.map((item) => ({ ...item, percentual: percentualEntre(item.total, total) }));
+}
+
+/**
+ * Quanto do patrimonio cabe a cada pessoa.
+ *
+ * Divide igualmente entre os responsaveis: um carro de R$ 60.000
+ * com dois donos conta R$ 30.000 para cada. Fica disponivel para
+ * quem precisar do numero, mas a tela mostra o bem, nao a fatia.
+ */
 export function porPerfil(itens, data, perfis = []) {
-  const nomes = new Map(perfis.map((p) => [p.id, p.nome]));
   const grupos = new Map();
 
   for (const item of itens) {
     if (item.arquivado) continue;
 
-    const chave = item.perfil_id ?? 'compartilhado';
-    const atual = grupos.get(chave) ?? {
-      perfil_id: chave,
-      nome: chave === 'compartilhado' ? 'Compartilhado' : (nomes.get(chave) ?? 'Perfil'),
-      total: 0,
-      quantidade: 0,
-    };
+    const donos = responsaveisDoBem(item, perfis);
+    if (donos.length === 0) continue;
 
-    atual.total += valorEm(item, data);
-    atual.quantidade += 1;
-    grupos.set(chave, atual);
+    const partes = ratear(valorEm(item, data), donos.length);
+
+    donos.forEach((dono, indice) => {
+      const atual = grupos.get(dono.id) ?? {
+        perfil_id: dono.id,
+        nome: dono.nome,
+        total: 0,
+        quantidade: 0,
+      };
+
+      atual.total += partes[indice];
+      atual.quantidade += 1;
+      grupos.set(dono.id, atual);
+    });
   }
 
   const lista = [...grupos.values()].sort((a, b) => b.total - a.total);

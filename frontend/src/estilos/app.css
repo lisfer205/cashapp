@@ -1009,10 +1009,10 @@
 }
 
 /* ---------------------------------------------------------------
-   Divisão de uma despesa entre pessoas
+   Responsável por um lançamento
    --------------------------------------------------------------- */
 
-.divisao__pessoas {
+.responsavel__pessoas {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1028,15 +1028,22 @@
   flex: 1;
 }
 
-.divisao__parte {
+.responsavel__parte {
   font-variant-numeric: tabular-nums;
   font-size: 13.5px;
   color: var(--texto-suave);
 }
 
-.divisao__valores {
+.responsavel__valores {
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin-top: 12px;
+}
+
+/* Linha extra do ranking: no patrimônio, quem responde pelo bem. */
+.ranking__detalhe {
+  font-size: 12.5px;
+  color: var(--texto-suave);
+  margin: 2px 0 5px;
 }

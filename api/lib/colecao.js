@@ -87,19 +87,31 @@ export function registrarColecao(roteador, opcoes) {
   } = opcoes;
 
   /**
-   * Registrar em nome de outra pessoa e uma permissao a parte.
+   * Envolver outra pessoa e uma permissao a parte.
    *
-   * Sem isso, qualquer um do grupo lancaria gastos no perfil
-   * alheio — e o limite individual perderia o sentido.
+   * Vale tanto para o dono do registro quanto para a divisao: sem
+   * isso, qualquer um do grupo jogaria gastos no limite alheio, e
+   * o limite individual perderia o sentido.
+   *
+   * Quem tem a permissao escolhe quem quiser -- inclusive sem se
+   * incluir, que e lancar em nome de outra pessoa. Quem nao tem
+   * so registra para si mesmo, sozinho.
    */
   function conferirCriacaoParaOutro(item, sessao) {
     if (!permissaoParaOutros) return;
-    if (item.perfil_id === sessao.perfil.id) return;
     if (pode(sessao.perfil, permissaoParaOutros)) return;
+
+    const envolvidos = new Set([
+      item.perfil_id,
+      ...(item.divisao ?? []).map((parte) => parte.perfil_id),
+    ]);
+
+    envolvidos.delete(sessao.perfil.id);
+    if (envolvidos.size === 0) return;
 
     throw new ErroHttp(
       403,
-      'Você não tem permissão para registrar em nome de outra pessoa.',
+      'Você só pode registrar lançamentos para você mesmo.',
       'sem_permissao',
     );
   }

@@ -365,6 +365,152 @@ await teste('apagar arquiva em vez de remover', async () => {
   conferir(aindaExiste, 'o lancamento deveria continuar no arquivo, so que arquivado');
 });
 
+await teste('divisao entre pessoas e aceita e devolvida', async () => {
+  const { status, dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 20000,
+      data: '2026-08-22',
+      descricao: 'Jantar rachado',
+      perfil_id: admin.id,
+      divisao: [
+        { perfil_id: admin.id, valor: 10000 },
+        { perfil_id: membro.id, valor: 10000 },
+      ],
+    },
+  });
+
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.divisao.length, 2, 'partes');
+  conferirIgual(dados.item.divisao[0].valor, 10000, 'primeira parte');
+});
+
+await teste('divisao que nao soma o valor e recusada', async () => {
+  // A regra que nao pode passar: dinheiro sumindo ou aparecendo
+  // do nada na hora de somar os limites.
+  const { status, dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 20000,
+      data: '2026-08-22',
+      descricao: 'Divisao torta',
+      perfil_id: admin.id,
+      divisao: [
+        { perfil_id: admin.id, valor: 10000 },
+        { perfil_id: membro.id, valor: 5000 },
+      ],
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'divisao_nao_bate', 'codigo do erro');
+});
+
+await teste('a mesma pessoa duas vezes na divisao e recusada', async () => {
+  const { status, dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 20000,
+      data: '2026-08-22',
+      descricao: 'Divisao repetida',
+      perfil_id: admin.id,
+      divisao: [
+        { perfil_id: admin.id, valor: 10000 },
+        { perfil_id: admin.id, valor: 10000 },
+      ],
+    },
+  });
+
+  conferirIgual(status, 400, 'status');
+  conferirIgual(dados.erro.codigo, 'divisao_repetida', 'codigo do erro');
+});
+
+await teste('divisao com uma pessoa so vira null', async () => {
+  const { dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 20000,
+      data: '2026-08-22',
+      descricao: 'Divisao de um',
+      perfil_id: admin.id,
+      divisao: [{ perfil_id: admin.id, valor: 20000 }],
+    },
+  });
+
+  conferirIgual(dados.item.divisao, null, 'divisao');
+});
+
+await teste('receita nao aceita divisao', async () => {
+  // Receita entra inteira: nao existe limite de receber.
+  const { dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'receita',
+      valor: 20000,
+      data: '2026-08-22',
+      descricao: 'Salario',
+      perfil_id: admin.id,
+      divisao: [
+        { perfil_id: admin.id, valor: 10000 },
+        { perfil_id: membro.id, valor: 10000 },
+      ],
+    },
+  });
+
+  conferirIgual(dados.item.divisao, null, 'divisao');
+});
+
+await teste('lancamento guarda quem digitou', async () => {
+  const { dados } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 3000,
+      data: '2026-08-23',
+      descricao: 'Lancado em nome de outra pessoa',
+      perfil_id: membro.id,
+    },
+  });
+
+  conferirIgual(dados.item.perfil_id, membro.id, 'dono');
+  conferirIgual(dados.item.criado_por_perfil_id, admin.id, 'quem digitou');
+});
+
+await teste('a despesa dividida chega a quem nao ve lancamentos alheios', async () => {
+  // Ela pesa no limite dessa pessoa. Esconde-la deixaria a barra
+  // consumida por um gasto invisivel.
+  const { dados: criado } = await chamar('/api/lancamentos', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      tipo: 'despesa',
+      valor: 20000,
+      data: '2026-08-24',
+      descricao: 'Jantar com o membro',
+      perfil_id: admin.id,
+      divisao: [
+        { perfil_id: admin.id, valor: 10000 },
+        { perfil_id: membro.id, valor: 10000 },
+      ],
+    },
+  });
+
+  const { dados: soDele } = await chamar('/api/dados', { perfil: membro });
+  const chegou = soDele.lancamentos.some((l) => l.id === criado.item.id);
+
+  conferir(chegou, 'a despesa dividida deveria aparecer para quem participa dela');
+});
+
 await teste('grava um parcelamento em lote', async () => {
   // Datas escritas por extenso de proposito: montar a data com
   // aritmetica de mes aqui dentro ja produziu "2026-010-10" uma
@@ -898,9 +1044,16 @@ await teste('sem ver lancamentos alheios, so vem os proprios', async () => {
   await definirPermissoes({ ver_lancamentos_alheios: false });
 
   const { dados } = await chamar('/api/dados', { perfil: membro });
-  const deOutros = dados.lancamentos.filter((l) => l.perfil_id !== membro.id);
 
-  conferirIgual(deOutros.length, 0, 'nao deveria vir lancamento de outra pessoa');
+  // "Proprio" inclui a despesa dividida com ele: ela pesa no seu
+  // limite. O que nao pode vir e aquela em que ele nao entra.
+  const alheios = dados.lancamentos.filter(
+    (l) =>
+      l.perfil_id !== membro.id &&
+      !(l.divisao ?? []).some((parte) => parte.perfil_id === membro.id),
+  );
+
+  conferirIgual(alheios.length, 0, 'nao deveria vir lancamento de outra pessoa');
   conferir(dados.lancamentos.length > 0, 'os proprios deveriam continuar vindo');
 
   await definirPermissoes({ ver_lancamentos_alheios: true });

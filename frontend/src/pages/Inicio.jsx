@@ -90,6 +90,21 @@ export default function Inicio() {
   );
 
   const minhaSituacao = resumo.limites.porPerfil.find((p) => p.perfil_id === estado.perfil.id);
+
+  /**
+   * As barras das outras pessoas so aparecem para quem pode ver
+   * lancamentos alheios.
+   *
+   * Uma barra de progresso e um resumo dos gastos da pessoa. Sem
+   * este recorte, quem nao pode abrir os lancamentos dos outros
+   * ficaria sabendo do mesmo jeito quanto cada um gastou — a
+   * permissao existiria so no papel.
+   */
+  const outrasSituacoes = podeFazer(estado, 'ver_lancamentos_alheios')
+    ? resumo.limites.porPerfil.filter(
+        (p) => p.perfil_id !== estado.perfil.id && p.limite > 0,
+      )
+    : [];
   const semConfiguracao = !resumo.limites.temConfiguracao;
 
   return (
@@ -189,25 +204,31 @@ export default function Inicio() {
               </div>
             )}
 
-            {resumo.limites.compartilhado.limite > 0 && (
-              <div style={{ marginTop: 22 }}>
+            {outrasSituacoes.map((situacao) => (
+              <div key={situacao.perfil_id} style={{ marginTop: 22 }}>
                 <BarraDeProgresso
-                  rotulo="Despesas compartilhadas"
-                  valor={`${dinheiro(resumo.limites.compartilhado.gasto, moeda)} de ${dinheiro(resumo.limites.compartilhado.limite, moeda)}`}
-                  percentual={resumo.limites.compartilhado.percentualNaBarra}
-                  nivel={resumo.limites.compartilhado.nivel}
+                  rotulo={situacao.nome}
+                  valor={`${dinheiro(situacao.gasto, moeda)} de ${dinheiro(situacao.limite, moeda)}`}
+                  percentual={situacao.percentualNaBarra}
+                  nivel={situacao.nivel}
+                  rodapeEsquerda={`${percentual(situacao.percentualDoLimite)} do limite total`}
+                  rodapeDireita={
+                    situacao.estourou
+                      ? `${dinheiro(-situacao.restante, moeda)} acima`
+                      : `${dinheiro(situacao.restante, moeda)} restantes`
+                  }
                 />
               </div>
-            )}
+            ))}
 
             {/*
-              Sem esta linha, as três barras parecem três orçamentos
-              separados — quando na verdade a primeira contém as
-              outras duas.
+              Sem esta linha, as barras parecem orçamentos separados
+              — quando na verdade a primeira contém todas as outras.
             */}
             <p className="campo__dica" style={{ marginTop: 18 }}>
-              O <strong>total do mês</strong> é o bolo inteiro: ele já inclui os limites pessoais
-              de cada pessoa e as despesas compartilhadas.
+              O <strong>total do mês</strong> é o bolo inteiro: ele já inclui o limite pessoal
+              de cada pessoa. Uma despesa dividida entra em partes, no limite de cada
+              participante.
             </p>
           </div>
         )}

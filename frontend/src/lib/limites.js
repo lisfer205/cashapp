@@ -8,14 +8,18 @@
  *     ├─ % para metas ......... reservado ANTES de qualquer gasto
  *     ├─ % livre para gastar ... o TOTAL DO MES
  *     │    ├─ fatia do perfil 1 .. limite pessoal dele
- *     │    ├─ fatia do perfil 2 .. limite pessoal dela
- *     │    └─ nao alocado ...... cobre as despesas COMPARTILHADAS
+ *     │    └─ fatia do perfil 2 .. limite pessoal dela
  *     └─ nao alocado da renda .. o que ainda nao tem destino
  *
- * Repare que o total do mes CONTEM os limites pessoais e as
- * despesas compartilhadas — sao tres barras na tela, mas nao sao
- * tres orcamentos separados. A tela diz isso por escrito, porque
- * so pelos nomes ninguem adivinha.
+ * NAO EXISTE BOLSO COMUM. Toda despesa pertence a alguem: ou a
+ * uma pessoa so, ou repartida entre varias (o jantar rachado).
+ * Por isso as fatias dos perfis precisam somar exatamente 100%
+ * do limite — se somassem 80%, os outros 20% seriam dinheiro que
+ * ninguem poderia gastar, e o Total do mes nunca fecharia.
+ *
+ * O total do mes CONTEM os limites pessoais: sao barras da mesma
+ * conta, nao orcamentos separados. A tela diz isso por escrito,
+ * porque so pelos nomes ninguem adivinha.
  *
  * A regra que faz esse desenho funcionar (regra 1 do briefing):
  * o dinheiro das metas e separado assim que a receita entra, e
@@ -45,7 +49,7 @@ import {
   totalAlocadoAosPerfis,
 } from './configuracao.js';
 import { percentualDe, percentualEntre } from './dinheiro.js';
-import { filtrar, totalDeDespesas } from './lancamentos.js';
+import { filtrar, totalDeDespesas, totalDeDespesasDoPerfil } from './lancamentos.js';
 
 /**
  * Faixas de alerta.
@@ -210,8 +214,10 @@ export function fatiasPorPerfil(config, perfis, limiteDeGasto) {
     fatias,
     percentualAlocado: totalAlocadoAosPerfis(config),
     /**
-     * O que sobra depois das fatias individuais. E daqui que saem
-     * as despesas compartilhadas — mercado, luz, aluguel.
+     * O que sobra depois das fatias individuais. Com as fatias
+     * somando 100% isto e zero (ou uns poucos centavos de
+     * arredondamento). Fica exposto so para a tela de orcamento
+     * conseguir avisar quando a divisao ainda nao fecha.
      */
     naoAlocado: limiteDeGasto - alocado,
   };
@@ -254,27 +260,27 @@ export function calcularLimites({ configuracoes, perfis, lancamentos, periodo, h
 
   const doPeriodo = filtrar(lancamentos, { inicio: periodo.inicio, fim: periodo.fim });
 
-  // ---- Grupo: tudo que saiu, compartilhado ou pessoal ----
+  // ---- Grupo: tudo que saiu no periodo ----
   const gastoTotal = totalDeDespesas(doPeriodo);
   const grupo = situacao(gastoTotal, orcamento.limiteDeGasto);
 
-  // ---- Compartilhado: mercado, luz, aluguel ----
-  const gastoCompartilhado = totalDeDespesas(
-    doPeriodo.filter((l) => l.compartilhado === true),
-  );
-  const compartilhado = situacao(gastoCompartilhado, naoAlocado);
-
-  // ---- Cada perfil, com os gastos PESSOAIS dele ----
+  /**
+   * ---- Cada perfil ----
+   *
+   * O gasto de uma pessoa e a soma da PARTE dela em cada despesa.
+   * Num jantar de R$ 200 rachado, entram R$ 100 aqui e R$ 100 no
+   * limite da outra pessoa. Somando todos os perfis, o resultado
+   * bate exatamente com o gasto total — que e o que faz as barras
+   * fecharem entre si.
+   */
   const porPerfil = fatias.map((fatia) => {
-    const gastoPessoal = totalDeDespesas(
-      doPeriodo.filter((l) => l.perfil_id === fatia.perfil_id && !l.compartilhado),
-    );
+    const gasto = totalDeDespesasDoPerfil(doPeriodo, fatia.perfil_id);
 
     // A ordem importa: situacao() vem depois, mas os dois objetos
     // ja nao tem mais nenhuma chave em comum.
     return {
       ...fatia,
-      ...situacao(gastoPessoal, fatia.limite),
+      ...situacao(gasto, fatia.limite),
     };
   });
 
@@ -285,7 +291,6 @@ export function calcularLimites({ configuracoes, perfis, lancamentos, periodo, h
     temConfiguracao: config !== null,
     orcamento,
     grupo,
-    compartilhado,
     porPerfil,
     percentualAlocado,
     limiteNaoAlocado: naoAlocado,
@@ -338,12 +343,19 @@ export function alertasDeLimite(resultado) {
     if (aviso) avisos.push({ codigo: `limite_perfil:${perfil.perfil_id}`, ...aviso });
   }
 
-  const doCompartilhado = descreverNivel(
-    resultado.compartilhado.nivel,
-    'As despesas compartilhadas',
-    resultado.compartilhado,
-  );
-  if (doCompartilhado) avisos.push({ codigo: 'limite_compartilhado', ...doCompartilhado });
+  /**
+   * Divisao que nao fecha 100%: parte do limite fica sem dono e
+   * nunca pode ser gasta. Avisar aqui e o que impede a pessoa de
+   * ficar procurando por que o Total do mes nao bate com a soma
+   * dos limites pessoais.
+   */
+  if (resultado.temConfiguracao && resultado.limiteNaoAlocado > 0) {
+    avisos.push({
+      codigo: 'divisao_incompleta',
+      gravidade: 'media',
+      mensagem: 'A divisão do limite entre as pessoas não soma 100%.',
+    });
+  }
 
   // Renda com destino incompleto: nao e erro, mas vale lembrar.
   if (resultado.temConfiguracao && resultado.orcamento.naoAlocadoDaRenda > 0) {

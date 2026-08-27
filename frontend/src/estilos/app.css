@@ -973,3 +973,70 @@
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------
+   Excluir um lançamento
+
+   A lixeira mora fora do botão do item: um botão dentro de outro
+   é HTML inválido, e o leitor de tela anuncia os dois como um só.
+   --------------------------------------------------------------- */
+
+.item-linha {
+  display: flex;
+  align-items: center;
+}
+
+.item-linha .item {
+  min-width: 0;
+}
+
+.item__excluir {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border: none;
+  background: none;
+  border-radius: var(--raio-pequeno);
+  cursor: pointer;
+  font-size: 15px;
+  opacity: 0.45;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.item__excluir:hover {
+  opacity: 1;
+  background: var(--superficie-2);
+}
+
+/* ---------------------------------------------------------------
+   Divisão de uma despesa entre pessoas
+   --------------------------------------------------------------- */
+
+.divisao__pessoas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+
+/* Nome à esquerda, valor da parte à direita, na mesma linha. */
+.caixa--linha {
+  align-items: center;
+}
+
+.caixa--linha .caixa__titulo {
+  flex: 1;
+}
+
+.divisao__parte {
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+  color: var(--texto-suave);
+}
+
+.divisao__valores {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}

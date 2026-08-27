@@ -21,6 +21,10 @@ build/
 data/*
 !data/.gitkeep
 
+# Copias feitas antes de operacoes destrutivas. Mesmo conteudo da
+# pasta ./data -- e portanto igualmente proibido de versionar.
+data-backup-*/
+
 # ---- Android (Fase 6) ----
 # O projeto Android e gerado pelo Capacitor, nao precisa ser versionado.
 android/

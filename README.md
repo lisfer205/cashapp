@@ -80,7 +80,14 @@ endereços diferentes.
 caro, e função pura é o que dá para testar de verdade.
 
 **Nada é apagado.** Lançamentos e perfis são arquivados, nunca removidos — apagar um perfil
-corromperia todo resumo antigo em que ele aparece.
+corromperia todo resumo antigo em que ele aparece. O botão diz **Excluir** porque é isso que
+acontece do ponto de vista de quem usa: o lançamento some das listas e de todos os totais. O
+registro fica no arquivo porque apagar de verdade quebraria um parcelamento pela metade.
+
+**Toda despesa pertence a alguém.** Não existe bolso comum. Uma conta rachada continua sendo
+um lançamento só, com uma divisão dizendo quanto pesa no limite de cada participante — e a
+soma das partes bate no centavo com o valor. Por isso as fatias dos perfis precisam somar
+exatamente 100%: percentual sem dono seria limite que ninguém pode gastar.
 
 ---
 
@@ -91,11 +98,21 @@ corromperia todo resumo antigo em que ele aparece.
 | 0 — Preparação do ambiente | ✅ concluída |
 | 1 — Esqueleto | ✅ concluída |
 | 2 — Backend e login por passkey | ✅ concluída |
-| 3 — Cálculos e testes | ✅ concluída — 335 testes |
-| 4 — Telas do aplicativo | ✅ concluída — 364 + 42 testes |
+| 3 — Cálculos e testes | ✅ concluída |
+| 4 — Telas do aplicativo | ✅ concluída — 396 + 70 testes |
 | 5 — PWA | ⬜ |
 | 6 — APK Android | ⬜ |
 | 7 — Documentação final | ⬜ |
+
+### Onde isto se afasta do briefing original
+
+O briefing (`docs/BRIEFING.md`) previa uma despesa marcada como **compartilhada**, abatida de
+um orçamento do grupo separado dos limites pessoais. Na prática isso criava um bolso que não
+era de ninguém, e não respondia ao caso mais comum: dois saem para jantar, a conta dá R$ 200,
+e cada um precisa sentir R$ 100 no próprio limite.
+
+O bolso comum foi substituído pela **divisão explícita entre pessoas**. O briefing fica como
+está, registrando o que foi pedido; esta seção registra o que mudou e por quê.
 
 ---
 

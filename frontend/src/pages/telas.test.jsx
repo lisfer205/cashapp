@@ -18,7 +18,7 @@
  * ===============================================================
  */
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -209,7 +209,12 @@ function estadoCheio() {
         perfil_id: 'p1',
         categoria_id: 'c1',
         forma_pagamento_id: 'f1',
-        compartilhado: true,
+        // Mercado rachado entre as duas pessoas do grupo.
+        divisao: [
+          { perfil_id: 'p1', valor: 22500 },
+          { perfil_id: 'p2', valor: 22500 },
+        ],
+        criado_por_perfil_id: 'p1',
         arquivado: false,
       },
       {
@@ -368,6 +373,68 @@ describe('conteúdo essencial de cada tela', () => {
   it('as Configurações mostram o nome do grupo', () => {
     montar(Configuracoes);
     expect(screen.getAllByText(/Casa de Teste/).length).toBeGreaterThan(0);
+  });
+});
+
+describe('despesa dividida e autoria na lista', () => {
+  beforeEach(() => useDados.setState(estadoCheio()));
+
+  it('a lista avisa que a despesa foi dividida', () => {
+    montar(Lancamentos);
+    expect(screen.getByText(/dividida entre 2/)).toBeTruthy();
+  });
+
+  it('cada lançamento tem um botão de excluir', () => {
+    montar(Lancamentos);
+    expect(screen.getByLabelText('Excluir Mercado do mês')).toBeTruthy();
+  });
+
+  it('excluir pede confirmação antes de sumir com o lançamento', () => {
+    montar(Lancamentos);
+    fireEvent.click(screen.getByLabelText('Excluir Mercado do mês'));
+
+    expect(screen.getByText(/Excluir “Mercado do mês”/)).toBeTruthy();
+    expect(screen.getByText('Sim, excluir')).toBeTruthy();
+  });
+
+  it('mostra quem digitou quando não é o dono do lançamento', () => {
+    const estado = estadoCheio();
+    estado.lancamentos = estado.lancamentos.map((l) =>
+      l.id === 'l1' ? { ...l, criado_por_perfil_id: 'p2' } : l,
+    );
+    useDados.setState(estado);
+
+    montar(Lancamentos);
+    expect(screen.getByText(/lançado por Ana/)).toBeTruthy();
+  });
+});
+
+describe('as barras de limite de cada pessoa', () => {
+  it('quem vê lançamentos alheios vê a barra dos outros', () => {
+    useDados.setState(estadoCheio()); // perfil admin: vê tudo
+    montar(Inicio);
+
+    expect(screen.getByText('Seu limite pessoal')).toBeTruthy();
+    expect(screen.getByText('Ana')).toBeTruthy();
+  });
+
+  it('quem não vê lançamentos alheios vê só a própria barra', () => {
+    // A barra e um resumo dos gastos da pessoa: mostra-la aqui
+    // furaria a permissao sem ninguem perceber.
+    //
+    // O perfil precisa ser membro: o admin pode tudo por
+    // definicao, e o teste passaria sem provar nada.
+    const permissoes = { ...TODAS_AS_PERMISSOES, ver_lancamentos_alheios: false };
+    useDados.setState({
+      ...estadoCheio(),
+      perfil: { ...OUTRO, permissoes },
+      permissoes,
+    });
+
+    montar(Inicio);
+
+    expect(screen.getByText('Seu limite pessoal')).toBeTruthy();
+    expect(screen.queryByText('Luis')).toBeNull();
   });
 });
 

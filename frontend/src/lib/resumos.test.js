@@ -49,7 +49,7 @@ function lancamento(extras) {
     id: `l${contador}`,
     tipo: 'despesa',
     perfil_id: 'p1',
-    compartilhado: false,
+    divisao: null,
     arquivado: false,
     ...extras,
   };
@@ -72,13 +72,38 @@ const lancamentos = [
   // ---- Agosto ----
   lancamento({ valor: 500000, data: '2026-08-01', tipo: 'receita', categoria_id: null }),
   lancamento({ valor: 500000, data: '2026-08-01', tipo: 'receita', perfil_id: 'p2' }),
-  lancamento({ valor: 180000, data: '2026-08-02', categoria_id: 'aluguel', compartilhado: true }),
-  lancamento({ valor: 90000, data: '2026-08-10', categoria_id: 'mercado', compartilhado: true }),
+  // Aluguel e mercado rachados no meio entre as duas pessoas.
+  lancamento({
+    valor: 180000,
+    data: '2026-08-02',
+    categoria_id: 'aluguel',
+    divisao: [
+      { perfil_id: 'p1', valor: 90000 },
+      { perfil_id: 'p2', valor: 90000 },
+    ],
+  }),
+  lancamento({
+    valor: 90000,
+    data: '2026-08-10',
+    categoria_id: 'mercado',
+    divisao: [
+      { perfil_id: 'p1', valor: 45000 },
+      { perfil_id: 'p2', valor: 45000 },
+    ],
+  }),
   lancamento({ valor: 40000, data: '2026-08-15', categoria_id: 'restaurante' }),
   lancamento({ valor: 30000, data: '2026-08-20', categoria_id: 'restaurante', perfil_id: 'p2' }),
   // ---- Julho (para o comparativo) ----
   lancamento({ valor: 400000, data: '2026-07-01', tipo: 'receita' }),
-  lancamento({ valor: 180000, data: '2026-07-02', categoria_id: 'aluguel', compartilhado: true }),
+  lancamento({
+    valor: 180000,
+    data: '2026-07-02',
+    categoria_id: 'aluguel',
+    divisao: [
+      { perfil_id: 'p1', valor: 90000 },
+      { perfil_id: 'p2', valor: 90000 },
+    ],
+  }),
   lancamento({ valor: 20000, data: '2026-07-15', categoria_id: 'restaurante' }),
 ];
 
@@ -173,12 +198,18 @@ describe('gasto por categoria', () => {
 describe('gasto por perfil', () => {
   const agosto = resumoDoPeriodo({ ...entrada, periodo: periodo('mes', '2026-08-15') });
 
-  it('separa o que é pessoal do que é da casa', () => {
+  it('separa a parte do que foi dividido do que é só da pessoa', () => {
     const luis = agosto.porPerfil.find((p) => p.perfil_id === 'p1');
 
-    expect(luis.compartilhado).toBe(270000); // aluguel + mercado
-    expect(luis.pessoal).toBe(40000); // restaurante
-    expect(luis.total).toBe(310000);
+    // Metade do aluguel e metade do mercado.
+    expect(luis.dividido).toBe(135000);
+    expect(luis.proprio).toBe(40000); // restaurante
+    expect(luis.total).toBe(175000);
+  });
+
+  it('a soma das pessoas bate com o total gasto do período', () => {
+    const soma = agosto.porPerfil.reduce((total, p) => total + p.total, 0);
+    expect(soma).toBe(agosto.totalGasto);
   });
 
   it('traz o nome e a cor de cada pessoa', () => {

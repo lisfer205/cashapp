@@ -29,7 +29,13 @@ import {
 import { percentualEntre, somarPor } from './dinheiro.js';
 import { alvosDaRegra } from './configuracao.js';
 import { calcularLimites } from './limites.js';
-import { agruparESomar, filtrar } from './lancamentos.js';
+import {
+  agruparESomar,
+  ehDividido,
+  filtrar,
+  parteDoPerfil,
+  perfisDoLancamento,
+} from './lancamentos.js';
 
 // ---------------------------------------------------------------
 // Resumo de um periodo
@@ -130,30 +136,51 @@ function quebrarPorCategoria(despesas, categorias, totalGasto) {
     .sort((a, b) => b.total - a.total);
 }
 
+/**
+ * Quanto cada pessoa gastou.
+ *
+ * Nao da para agrupar por perfil_id: uma despesa dividida pesa em
+ * mais de uma pessoa ao mesmo tempo. Entao percorremos os perfis e
+ * perguntamos, para cada despesa, qual a parte daquela pessoa.
+ */
 function quebrarPorPerfil(despesas, perfis, totalGasto) {
   const porId = new Map(perfis.map((p) => [p.id, p]));
-  const grupos = agruparESomar(despesas, (l) => l.perfil_id);
 
-  return [...grupos.values()]
-    .map((grupo) => {
-      const perfil = porId.get(grupo.chave);
+  /**
+   * Perfil que aparece nas despesas mas nao esta mais na lista
+   * (arquivado, ou um backup de outra epoca) entra mesmo assim.
+   * Ignora-lo faria a soma das linhas nao bater com o total, e a
+   * pessoa passaria a tarde procurando o dinheiro que faltou.
+   */
+  const idsNasDespesas = new Set(despesas.flatMap((l) => perfisDoLancamento(l)));
+  for (const id of idsNasDespesas) {
+    if (!porId.has(id)) porId.set(id, { id, nome: 'Perfil removido' });
+  }
+
+  return [...porId.values()]
+    .map((perfil) => {
+      const doPerfil = despesas.filter((l) => perfisDoLancamento(l).includes(perfil.id));
+
+      const total = doPerfil.reduce((soma, l) => soma + parteDoPerfil(l, perfil.id), 0);
+
       return {
-        perfil_id: grupo.chave,
-        nome: perfil?.nome ?? 'Perfil removido',
-        cor: perfil?.avatar_cor ?? '#7b8794',
-        total: grupo.total,
-        quantidade: grupo.quantidade,
-        percentual: percentualEntre(grupo.total, totalGasto),
-        compartilhado: somarPor(
-          grupo.itens.filter((l) => l.compartilhado),
-          (l) => l.valor,
-        ),
-        pessoal: somarPor(
-          grupo.itens.filter((l) => !l.compartilhado),
-          (l) => l.valor,
-        ),
+        perfil_id: perfil.id,
+        nome: perfil.nome ?? 'Perfil removido',
+        cor: perfil.avatar_cor ?? '#7b8794',
+        total,
+        quantidade: doPerfil.length,
+        percentual: percentualEntre(total, totalGasto),
+        // A parte dele no que foi rachado com outras pessoas.
+        dividido: doPerfil
+          .filter((l) => ehDividido(l))
+          .reduce((soma, l) => soma + parteDoPerfil(l, perfil.id), 0),
+        // O que e so dele.
+        proprio: doPerfil
+          .filter((l) => !ehDividido(l))
+          .reduce((soma, l) => soma + parteDoPerfil(l, perfil.id), 0),
       };
     })
+    .filter((linha) => linha.quantidade > 0)
     .sort((a, b) => b.total - a.total);
 }
 

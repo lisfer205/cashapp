@@ -145,21 +145,87 @@ export function validarLancamento(bruto, { estado, perfisIds }) {
     }
   }
 
+  const valor = inteiro(dados.valor, 'o valor', { min: 1, max: VALOR_MAXIMO });
+
   return {
     tipo,
     // Valor sempre positivo: o sinal fica no campo "tipo".
-    valor: inteiro(dados.valor, 'o valor', { min: 1, max: VALOR_MAXIMO }),
+    valor,
     data: dataIso(dados.data, 'a data'),
     descricao: texto(dados.descricao, 'a descrição', { min: 1, max: 120 }),
     perfil_id: referencia(dados.perfil_id, 'o perfil', perfisIds),
     categoria_id: categoriaId,
     forma_pagamento_id: formaId,
     // Receita nao se divide entre limites: ela entra inteira.
-    compartilhado: tipo === 'despesa' ? booleano(dados.compartilhado, false) : false,
+    divisao: tipo === 'despesa' ? validarDivisao(dados.divisao, valor, perfisIds) : null,
     parcelas,
     recorrente,
     observacao: texto(dados.observacao, 'a observação', { max: 500, obrigatorio: false }),
   };
+}
+
+/**
+ * Confere a divisao de uma despesa entre perfis.
+ *
+ * Devolve null quando a despesa e de uma pessoa so -- o caso
+ * comum, e o formato mais barato de guardar.
+ *
+ * As duas regras que o servidor NAO pode deixar passar:
+ *
+ *   1. a soma das partes bate exatamente com o valor. Se nao
+ *      batesse, o dinheiro sumiria ou apareceria do nada na hora
+ *      de somar os limites, e ninguem descobriria de onde veio.
+ *   2. ninguem aparece duas vezes. Repetir um perfil dobraria a
+ *      parte dele sem que a tela mostrasse isso em lugar nenhum.
+ *
+ * Nao se conserta uma divisao errada aqui: um arredondamento
+ * silencioso viraria centavo trocado sem aviso. Recusa e explica.
+ *
+ * @param {unknown} bruto
+ * @param {number} valor      centavos do lancamento inteiro
+ * @param {string[]} perfisIds
+ */
+export function validarDivisao(bruto, valor, perfisIds) {
+  if (bruto === undefined || bruto === null) return null;
+
+  const partes = lista(bruto, 'a divisão', { max: 40, obrigatorio: false });
+  if (!partes || partes.length === 0) return null;
+
+  const vistos = new Set();
+
+  const limpas = partes.map((parteBruta) => {
+    const parte = corpoObjeto(parteBruta);
+    const perfilId = referencia(parte.perfil_id, 'o perfil da divisão', perfisIds);
+
+    if (vistos.has(perfilId)) {
+      throw new ErroHttp(
+        400,
+        'A mesma pessoa apareceu duas vezes na divisão da despesa.',
+        'divisao_repetida',
+      );
+    }
+    vistos.add(perfilId);
+
+    return {
+      perfil_id: perfilId,
+      valor: inteiro(parte.valor, 'o valor da parte', { min: 0, max: VALOR_MAXIMO }),
+    };
+  });
+
+  // Uma pessoa so: e o mesmo que nao ter divisao nenhuma.
+  if (limpas.length === 1) return null;
+
+  const soma = limpas.reduce((total, parte) => total + parte.valor, 0);
+
+  if (soma !== valor) {
+    throw new ErroHttp(
+      400,
+      `As partes da divisão somam ${soma} centavos, mas a despesa é de ${valor}.`,
+      'divisao_nao_bate',
+    );
+  }
+
+  return limpas;
 }
 
 // ---------------------------------------------------------------

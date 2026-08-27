@@ -41,7 +41,7 @@ function despesa(valor, data, extras = {}) {
     valor,
     data,
     perfil_id: 'perfil-1',
-    compartilhado: false,
+    divisao: null,
     arquivado: false,
     ...extras,
   };
@@ -398,7 +398,7 @@ describe('níveis de alerta', () => {
 // Compartilhado x pessoal
 // ===============================================================
 
-describe('despesa compartilhada x pessoal', () => {
+describe('despesa dividida entre pessoas', () => {
   const perfis = [
     { id: 'p1', nome: 'Luis' },
     { id: 'p2', nome: 'Ana' },
@@ -407,16 +407,23 @@ describe('despesa compartilhada x pessoal', () => {
   const configuracoes = [
     versao('2026-08-01', {
       alocacao_por_perfil: [
-        { perfil_id: 'p1', percentual: 40 },
-        { perfil_id: 'p2', percentual: 40 },
+        { perfil_id: 'p1', percentual: 50 },
+        { perfil_id: 'p2', percentual: 50 },
       ],
     }),
   ];
 
+  // O jantar do briefing: R$ 200,00 rachados no meio.
   const lancamentos = [
-    despesa(100000, '2026-08-05', { perfil_id: 'p1', compartilhado: true }), // mercado
-    despesa(60000, '2026-08-10', { perfil_id: 'p1', compartilhado: false }), // pessoal
-    despesa(40000, '2026-08-12', { perfil_id: 'p2', compartilhado: false }), // pessoal
+    despesa(20000, '2026-08-05', {
+      perfil_id: 'p1',
+      divisao: [
+        { perfil_id: 'p1', valor: 10000 },
+        { perfil_id: 'p2', valor: 10000 },
+      ],
+    }),
+    despesa(60000, '2026-08-10', { perfil_id: 'p1' }),
+    despesa(40000, '2026-08-12', { perfil_id: 'p2' }),
   ];
 
   const resultado = calcularLimites({
@@ -427,21 +434,46 @@ describe('despesa compartilhada x pessoal', () => {
     hoje: '2026-08-31',
   });
 
-  it('a despesa compartilhada não entra no limite pessoal de ninguém', () => {
+  it('cada um sente só a própria parte', () => {
     const luis = resultado.porPerfil.find((p) => p.perfil_id === 'p1');
-    // Ele registrou R$ 1.600,00, mas só R$ 600,00 eram pessoais.
-    expect(luis.gasto).toBe(60000);
+    const ana = resultado.porPerfil.find((p) => p.perfil_id === 'p2');
+
+    // Luis pagou os R$ 200,00 inteiros, mas só R$ 100,00 são dele.
+    expect(luis.gasto).toBe(70000);
+    expect(ana.gasto).toBe(50000);
   });
 
-  it('a despesa compartilhada sai do que não foi alocado', () => {
-    // 20% de R$ 4.000,00 = R$ 800,00 para a casa.
-    expect(resultado.compartilhado.limite).toBe(80000);
-    expect(resultado.compartilhado.gasto).toBe(100000);
-    expect(resultado.compartilhado.estourou).toBe(true);
+  it('a soma dos perfis bate exatamente com o total do mês', () => {
+    // E o que faz as barras da tela de Início fecharem entre si.
+    const soma = resultado.porPerfil.reduce((total, p) => total + p.gasto, 0);
+
+    expect(soma).toBe(resultado.grupo.gasto);
+    expect(resultado.grupo.gasto).toBe(120000);
   });
 
-  it('o limite do grupo enxerga tudo somado', () => {
-    expect(resultado.grupo.gasto).toBe(200000);
+  it('uma divisão desigual respeita os valores digitados', () => {
+    const comAjuste = calcularLimites({
+      configuracoes,
+      perfis,
+      lancamentos: [
+        despesa(20000, '2026-08-05', {
+          perfil_id: 'p1',
+          divisao: [
+            { perfil_id: 'p1', valor: 13000 },
+            { perfil_id: 'p2', valor: 7000 },
+          ],
+        }),
+      ],
+      periodo: periodo('mes', '2026-08-15'),
+      hoje: '2026-08-31',
+    });
+
+    expect(comAjuste.porPerfil.find((p) => p.perfil_id === 'p1').gasto).toBe(13000);
+    expect(comAjuste.porPerfil.find((p) => p.perfil_id === 'p2').gasto).toBe(7000);
+  });
+
+  it('não sobra bolso comum quando a divisão fecha 100%', () => {
+    expect(resultado.limiteNaoAlocado).toBe(0);
   });
 });
 

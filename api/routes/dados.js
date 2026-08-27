@@ -102,9 +102,24 @@ export function registrarRotasDeDados(roteador) {
      * que resolve a seguranca. Mandar tudo e deixar a tela
      * decidir o que mostrar seria proteger com cortina.
      */
+    /**
+     * "Meu" inclui a despesa que outra pessoa registrou e dividiu
+     * comigo. Ela pesa no meu limite; escondê-la deixaria a barra
+     * consumida por um gasto que eu nao consigo achar em lugar
+     * nenhum -- e o app viraria mentiroso justo onde precisa ser
+     * confiavel.
+     *
+     * O que vaza aqui e apenas a parte que ja e minha por
+     * definicao. As despesas de terceiros em que eu nao entro
+     * continuam invisiveis.
+     */
+    const meu = (lancamento) =>
+      lancamento.perfil_id === perfil.id ||
+      (lancamento.divisao ?? []).some((parte) => parte.perfil_id === perfil.id);
+
     const lancamentos = minhas.ver_lancamentos_alheios
       ? (estado.lancamentos ?? [])
-      : (estado.lancamentos ?? []).filter((l) => l.perfil_id === perfil.id);
+      : (estado.lancamentos ?? []).filter(meu);
 
     responderJson(res, 200, {
       grupo: {

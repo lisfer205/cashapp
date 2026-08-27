@@ -156,12 +156,6 @@ export default function Configuracoes() {
                         </span>
                       </div>
                     ))}
-                    <div className="linha">
-                      <span className="linha__rotulo">Não alocado (casa)</span>
-                      <span className="linha__valor">
-                        {percentual(100 - totalAlocadoAosPerfis(config), 1)}
-                      </span>
-                    </div>
                   </div>
                 </>
               )}
@@ -784,10 +778,17 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
                   Dividir igualmente
                 </button>
 
-                <div className="campo__dica">
-                  {totalPerfis > 100
-                    ? 'A soma passou de 100% do limite.'
-                    : `${percentual(100 - totalPerfis, 0)} ficam não alocados — é daí que saem as despesas compartilhadas.`}
+                {/*
+                  Faltar é tão errado quanto passar: não existe
+                  bolso comum, então percentual sem dono é limite
+                  que ninguém pode gastar.
+                */}
+                <div className={totalPerfis === 100 ? 'campo__dica' : 'campo__erro'}>
+                  {totalPerfis === 100
+                    ? 'A divisão fecha 100% do limite.'
+                    : totalPerfis > 100
+                      ? `A soma passou de 100%: sobram ${percentual(totalPerfis - 100, 0)} a mais.`
+                      : `Faltam ${percentual(100 - totalPerfis, 0)} para fechar 100%. Sem dono, essa parte do limite não pode ser gasta.`}
                 </div>
               </div>
             )}

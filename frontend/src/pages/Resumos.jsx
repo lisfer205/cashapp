@@ -247,8 +247,8 @@ export default function Resumos() {
                     className="legenda__marca"
                     style={{ background: corDoPerfil({ avatar_cor: p.cor }, tema) }}
                   />
-                  {p.nome} · {dinheiro(p.pessoal, moeda)} pessoal, {dinheiro(p.compartilhado, moeda)}{' '}
-                  compartilhado
+                  {p.nome} · {dinheiro(p.proprio, moeda)} só dele
+                  {p.dividido > 0 && `, ${dinheiro(p.dividido, moeda)} em despesas divididas`}
                 </span>
               ))}
             </div>

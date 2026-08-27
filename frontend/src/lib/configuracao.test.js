@@ -340,7 +340,9 @@ describe('validarConfiguracao', () => {
     );
   });
 
-  it('aceita perfis somando menos de 100% (sobra fica não alocada)', () => {
+  it('recusa perfis somando menos de 100%', () => {
+    // Nao existe bolso comum: 30% sem dono e limite que ninguem
+    // pode gastar, e o total do mes nunca fecharia.
     const config = versao('2026-08-01', {
       alocacao_por_perfil: [
         { perfil_id: 'p1', percentual: 40 },
@@ -348,8 +350,29 @@ describe('validarConfiguracao', () => {
       ],
     });
 
-    expect(validarConfiguracao(config).valida).toBe(true);
+    const resultado = validarConfiguracao(config);
+
+    expect(resultado.valida).toBe(false);
+    expect(resultado.problemas.some((p) => p.codigo === 'perfis_incompletos')).toBe(true);
     expect(totalAlocadoAosPerfis(config)).toBe(70);
+  });
+
+  it('aceita perfis somando exatamente 100%', () => {
+    const config = versao('2026-08-01', {
+      alocacao_por_perfil: [
+        { perfil_id: 'p1', percentual: 60 },
+        { perfil_id: 'p2', percentual: 40 },
+      ],
+    });
+
+    expect(validarConfiguracao(config).valida).toBe(true);
+  });
+
+  it('grupo sem nenhuma fatia definida ainda não é erro', () => {
+    // Orcamento recem-criado, antes de alguem dividir.
+    const config = versao('2026-08-01', { alocacao_por_perfil: [] });
+
+    expect(validarConfiguracao(config).valida).toBe(true);
   });
 
   it('recusa percentual negativo', () => {

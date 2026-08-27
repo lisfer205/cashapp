@@ -116,6 +116,23 @@ function estadoVazio(grupoId) {
  * Idempotente, pelo mesmo motivo de normalizarBanco().
  */
 function normalizarEstado(estado) {
+  /**
+   * Antes existia um "bolso comum": a despesa marcada como
+   * compartilhada saia do que sobrava depois das fatias pessoais,
+   * sem pertencer a ninguem. Hoje toda despesa tem dono, e o que
+   * era compartilhado vira divisao explicita entre pessoas.
+   *
+   * Um backup antigo restaurado cai aqui. Nao da para adivinhar
+   * entre quem rachar -- os perfis nem moram neste arquivo --,
+   * entao a despesa fica inteira com quem a registrou. E o
+   * palpite menos errado: preserva o total do mes, que e o numero
+   * que a pessoa ja leu, e deixa a correcao a um clique de editar.
+   */
+  for (const lancamento of estado.lancamentos ?? []) {
+    if ('compartilhado' in lancamento) delete lancamento.compartilhado;
+    if (lancamento.divisao === undefined) lancamento.divisao = null;
+  }
+
   for (const categoria of estado.categorias ?? []) {
     // Antes de existir categoria de receita, tudo era despesa.
     if (!categoria.tipo) categoria.tipo = 'despesa';

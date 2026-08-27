@@ -12,6 +12,7 @@
 
 import { useMemo, useState } from 'react';
 
+import Aviso from '../components/Aviso.jsx';
 import FolhaDeLancamento from '../components/FolhaDeLancamento.jsx';
 import ListaVazia from '../components/ListaVazia.jsx';
 import TelaCabecalho from '../components/TelaCabecalho.jsx';
@@ -22,7 +23,7 @@ import {
   nomeDoDiaDaSemana,
 } from '../lib/datas.js';
 import { dataAmigavel, dinheiro, pluralizar } from '../lib/formato.js';
-import { filtrar, maisRecentesPrimeiro } from '../lib/lancamentos.js';
+import { ehDividido, filtrar, maisRecentesPrimeiro } from '../lib/lancamentos.js';
 import { rotuloDaParcela } from '../lib/cartao.js';
 import {
   categoriasAtivas,
@@ -44,6 +45,26 @@ export default function Lancamentos() {
   const [formaId, setFormaId] = useState('');
   const [busca, setBusca] = useState('');
   const [emEdicao, setEmEdicao] = useState(null);
+  const [confirmandoId, setConfirmandoId] = useState(null);
+  const [erro, setErro] = useState(null);
+
+  /**
+   * "Excluir" na tela, arquivar no arquivo.
+   *
+   * Some das listas e de todos os totais — que e o que a pessoa
+   * quer dizer com excluir. O registro fica guardado porque
+   * apagar de verdade quebraria um parcelamento pela metade e
+   * mudaria resumos de meses que ja foram lidos.
+   */
+  async function excluir(id) {
+    setErro(null);
+    try {
+      await estado.arquivar('lancamentos', id);
+      setConfirmandoId(null);
+    } catch (falha) {
+      setErro(falha.message);
+    }
+  }
 
   const mes = useMemo(() => montarPeriodo('mes', referencia), [referencia]);
 
@@ -94,6 +115,8 @@ export default function Lancamentos() {
         titulo="Lançamentos"
         subtitulo={`${pluralizar(encontrados.length, 'registro', 'registros')} · ${dinheiro(totalGasto, moeda)} em gastos`}
       />
+
+      {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       {/* ---- Navegação de mês ---- */}
       <div className="entre" style={{ marginBottom: 14 }}>
@@ -247,44 +270,99 @@ export default function Lancamentos() {
                 const perfil = perfisPorId.get(lancamento.perfil_id);
                 const parcela = rotuloDaParcela(lancamento);
 
+                /**
+                 * "lançado por" só aparece quando quem digitou é
+                 * outra pessoa. Mostrar sempre seria ruído: na
+                 * maioria esmagadora dos casos é o próprio dono.
+                 */
+                const autor =
+                  lancamento.criado_por_perfil_id &&
+                  lancamento.criado_por_perfil_id !== lancamento.perfil_id
+                    ? perfisPorId.get(lancamento.criado_por_perfil_id)
+                    : null;
+
                 const detalhes = [
                   categoria?.nome,
                   forma?.nome,
                   perfis.length > 1 ? perfil?.nome : null,
-                  lancamento.compartilhado ? 'compartilhada' : null,
+                  ehDividido(lancamento)
+                    ? `dividida entre ${lancamento.divisao.length}`
+                    : null,
+                  autor ? `lançado por ${autor.nome}` : null,
                 ].filter(Boolean);
+
+                const confirmando = confirmandoId === lancamento.id;
 
                 return (
                   <li key={lancamento.id}>
-                    <button
-                      type="button"
-                      className="item"
-                      onClick={() => setEmEdicao(lancamento)}
-                    >
-                      <span
-                        className="item__icone"
-                        style={{
-                          background: categoria ? `${categoria.cor}22` : 'var(--superficie-2)',
-                        }}
+                    <div className="item-linha">
+                      <button
+                        type="button"
+                        className="item"
+                        onClick={() => setEmEdicao(lancamento)}
                       >
-                        {lancamento.tipo === 'receita' ? '💰' : (categoria?.icone ?? '📌')}
-                      </span>
-
-                      <span className="item__texto">
-                        <span className="item__titulo">{lancamento.descricao}</span>
-                        <span className="item__subtitulo">{detalhes.join(' · ')}</span>
-                      </span>
-
-                      <span>
                         <span
-                          className={`item__valor ${lancamento.tipo === 'receita' ? 'item__valor--receita' : ''}`}
+                          className="item__icone"
+                          style={{
+                            background: categoria ? `${categoria.cor}22` : 'var(--superficie-2)',
+                          }}
                         >
-                          {lancamento.tipo === 'receita' ? '+' : '−'}
-                          {dinheiro(lancamento.valor, moeda, { comSimbolo: false })}
+                          {lancamento.tipo === 'receita' ? '💰' : (categoria?.icone ?? '📌')}
                         </span>
-                        {parcela && <span className="item__extra">{parcela}</span>}
-                      </span>
-                    </button>
+
+                        <span className="item__texto">
+                          <span className="item__titulo">{lancamento.descricao}</span>
+                          <span className="item__subtitulo">{detalhes.join(' · ')}</span>
+                        </span>
+
+                        <span>
+                          <span
+                            className={`item__valor ${lancamento.tipo === 'receita' ? 'item__valor--receita' : ''}`}
+                          >
+                            {lancamento.tipo === 'receita' ? '+' : '−'}
+                            {dinheiro(lancamento.valor, moeda, { comSimbolo: false })}
+                          </span>
+                          {parcela && <span className="item__extra">{parcela}</span>}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="item__excluir"
+                        aria-label={`Excluir ${lancamento.descricao}`}
+                        onClick={() => setConfirmandoId(confirmando ? null : lancamento.id)}
+                      >
+                        🗑
+                      </button>
+                    </div>
+
+                    {confirmando && (
+                      <Aviso tipo="informacao">
+                        <strong>Excluir “{lancamento.descricao}”?</strong>
+                        <p style={{ margin: '6px 0 12px', fontSize: 13.5 }}>
+                          Ele sai das listas e de todos os totais. Não dá para desfazer
+                          pela tela.
+                        </p>
+                        <div className="linha-botoes">
+                          <button
+                            type="button"
+                            className="botao"
+                            style={{ color: 'var(--perigo)' }}
+                            disabled={estado.salvando}
+                            onClick={() => excluir(lancamento.id)}
+                          >
+                            Sim, excluir
+                          </button>
+                          <button
+                            type="button"
+                            className="botao botao--fantasma"
+                            onClick={() => setConfirmandoId(null)}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </Aviso>
+                    )}
                   </li>
                 );
               })}

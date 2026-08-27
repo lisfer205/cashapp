@@ -219,13 +219,32 @@ export function validarConfiguracao(config) {
     );
   }
 
-  // ---- Alocacao entre perfis <= 100% do limite ----
+  /**
+   * ---- Alocacao entre perfis: exatamente 100% ----
+   *
+   * Nao existe bolso comum: toda despesa pertence a alguem. Entao
+   * um percentual que sobra e dinheiro sem dono, que ninguem pode
+   * gastar e que faz o Total do mes nunca fechar com a soma dos
+   * limites pessoais. Faltar e tao errado quanto passar.
+   *
+   * Grupo sem nenhuma fatia definida ainda nao e erro — e um
+   * orcamento recem-criado, antes de alguem dividir.
+   */
   const porPerfil = totalAlocadoAosPerfis(config);
+  const temAlgumaFatia = (config.alocacao_por_perfil ?? []).length > 0;
+
   if (porPerfil > 100) {
     adicionar(
       'perfis_estourados',
       `A soma das fatias dos perfis chegou a ${formatarPercentual(porPerfil)}%. ` +
-        'Ela não pode passar de 100% do limite de gastos.',
+        'Ela precisa dar exatamente 100% do limite de gastos.',
+    );
+  } else if (temAlgumaFatia && porPerfil < 100) {
+    adicionar(
+      'perfis_incompletos',
+      `A soma das fatias dos perfis dá ${formatarPercentual(porPerfil)}%. ` +
+        `Faltam ${formatarPercentual(arredondarPercentual(100 - porPerfil))}% — ` +
+        'sem dono, essa parte do limite não pode ser gasta por ninguém.',
     );
   }
 

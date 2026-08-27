@@ -20,7 +20,7 @@ import { useMemo, useState } from 'react';
 
 import { gerarParcelas } from '../lib/cartao.js';
 import { hoje as hojeDeVerdade } from '../lib/datas.js';
-import { formatar } from '../lib/dinheiro.js';
+import { formatar, ratearPorPesos } from '../lib/dinheiro.js';
 import {
   cartoesDeCredito,
   categoriasDe,
@@ -32,6 +32,10 @@ import {
 import Aviso from './Aviso.jsx';
 import Campo from './Campo.jsx';
 import CampoValor from './CampoValor.jsx';
+import DivisaoDaDespesa, {
+  diferencaDaDivisao,
+  montarDivisao,
+} from './DivisaoDaDespesa.jsx';
 import Folha from './Folha.jsx';
 
 export default function FolhaDeLancamento({ aoFechar, lancamento }) {
@@ -60,7 +64,24 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
   const [categoriaId, setCategoriaId] = useState(lancamento?.categoria_id ?? '');
   const [formaId, setFormaId] = useState(lancamento?.forma_pagamento_id ?? '');
   const [perfilId, setPerfilId] = useState(lancamento?.perfil_id ?? estado.perfil?.id ?? '');
-  const [compartilhado, setCompartilhado] = useState(lancamento?.compartilhado ?? false);
+  /**
+   * Quem sente esta despesa no limite. Comeca com o dono; editar
+   * um lancamento ja dividido reabre com as mesmas pessoas.
+   */
+  const [participantes, setParticipantes] = useState(() =>
+    Array.isArray(lancamento?.divisao) && lancamento.divisao.length > 0
+      ? lancamento.divisao.map((parte) => parte.perfil_id)
+      : [lancamento?.perfil_id ?? estado.perfil?.id ?? ''].filter(Boolean),
+  );
+  const [divisaoManual, setDivisaoManual] = useState(() => {
+    if (!Array.isArray(lancamento?.divisao) || lancamento.divisao.length < 2) return false;
+    // Reabre no modo manual so se as partes nao eram iguais.
+    const primeira = lancamento.divisao[0].valor;
+    return lancamento.divisao.some((parte) => Math.abs(parte.valor - primeira) > 1);
+  });
+  const [valoresManuais, setValoresManuais] = useState(() =>
+    Object.fromEntries((lancamento?.divisao ?? []).map((parte) => [parte.perfil_id, parte.valor])),
+  );
   const [parcelas, setParcelas] = useState(lancamento?.parcelas?.total ?? 1);
   const [observacao, setObservacao] = useState(lancamento?.observacao ?? '');
   const [mostrarMais, setMostrarMais] = useState(false);
@@ -97,11 +118,39 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
     setCategoriaId('');
     setFormaId('');
     setParcelas(1);
-    if (novo === 'receita') setCompartilhado(false);
+    // Receita nao se divide entre limites: entra inteira.
+    if (novo === 'receita') setParticipantes([perfilId].filter(Boolean));
+  }
+
+  /**
+   * Trocar o dono leva a participacao junto.
+   *
+   * Sem isto, lancar em nome da outra pessoa deixaria a despesa
+   * descontando do limite de quem digitou — exatamente o oposto
+   * do que o campo promete.
+   */
+  function trocarDono(novo) {
+    setParticipantes((atuais) =>
+      atuais.includes(novo)
+        ? atuais
+        : [novo, ...atuais.filter((id) => id !== perfilId)],
+    );
+    setPerfilId(novo);
   }
 
   const valorValido = typeof valor === 'number' && valor > 0;
-  const podeSalvar = valorValido && descricao.trim().length > 0 && !salvando;
+
+  const divisao =
+    tipo === 'despesa'
+      ? montarDivisao({ participantes, valor, manual: divisaoManual, valoresManuais })
+      : null;
+
+  // Divisao manual que nao soma o valor exato nao pode ser salva:
+  // o servidor recusaria, e o erro chegaria sem explicacao.
+  const divisaoFecha = diferencaDaDivisao(divisao, valor) === 0;
+
+  const podeSalvar =
+    valorValido && descricao.trim().length > 0 && divisaoFecha && !salvando;
 
   async function enviar(evento) {
     evento.preventDefault();
@@ -115,7 +164,7 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
       perfil_id: perfilId,
       categoria_id: categoriaId || null,
       forma_pagamento_id: formaId || null,
-      compartilhado: tipo === 'despesa' ? compartilhado : false,
+      divisao: tipo === 'despesa' ? divisao : null,
       observacao: observacao.trim() || null,
     };
 
@@ -137,9 +186,35 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
           modelo: base,
         });
 
+        /**
+         * Cada parcela precisa da PRÓPRIA divisão.
+         *
+         * O modelo carrega a divisão do valor cheio: repeti-la em
+         * 12 parcelas faria cada uma somar doze vezes mais que o
+         * próprio valor, e o servidor recusaria o lote inteiro.
+         * Aqui as proporções são mantidas e reaplicadas sobre o
+         * valor de cada parcela, sem perder centavo.
+         */
+        const comDivisao = gerados.map(({ id, ...parcela }) => {
+          if (!divisao) return parcela;
+
+          const partes = ratearPorPesos(
+            parcela.valor,
+            divisao.map((p) => p.valor),
+          );
+
+          return {
+            ...parcela,
+            divisao: divisao.map((parte, indice) => ({
+              perfil_id: parte.perfil_id,
+              valor: partes[indice],
+            })),
+          };
+        });
+
         // O servidor gera os ids de verdade; os do modelo servem
         // só para a chave do React na lista.
-        await criarLote(gerados.map(({ id, ...resto }) => resto));
+        await criarLote(comDivisao);
       } else {
         await criar('lancamentos', { ...base, parcelas: null });
       }
@@ -281,21 +356,19 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
           </Campo>
         )}
 
-        {/* ---- Despesa compartilhada ---- */}
-        {tipo === 'despesa' && (
-          <label className="caixa">
-            <input
-              type="checkbox"
-              checked={compartilhado}
-              onChange={(e) => setCompartilhado(e.target.checked)}
-            />
-            <span>
-              <span className="caixa__titulo">Despesa compartilhada</span>
-              <span className="caixa__dica">
-                Mercado, luz, aluguel — sai do bolso comum, e não do seu limite pessoal.
-              </span>
-            </span>
-          </label>
+        {/* ---- Divisão entre pessoas ---- */}
+        {tipo === 'despesa' && perfis.length > 1 && (
+          <DivisaoDaDespesa
+            perfis={perfis}
+            moeda={moeda}
+            valor={valor}
+            participantes={participantes}
+            aoMudarParticipantes={setParticipantes}
+            manual={divisaoManual}
+            aoMudarManual={setDivisaoManual}
+            valoresManuais={valoresManuais}
+            aoMudarValoresManuais={setValoresManuais}
+          />
         )}
 
         {/* ---- Campos menos usados ---- */}
@@ -315,7 +388,7 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
                   id="perfil"
                   className="entrada"
                   value={perfilId}
-                  onChange={(e) => setPerfilId(e.target.value)}
+                  onChange={(e) => trocarDono(e.target.value)}
                 >
                   {perfis.map((perfil) => (
                     <option key={perfil.id} value={perfil.id}>

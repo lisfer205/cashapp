@@ -59,7 +59,7 @@ financas/
 │       ├── store/        estado global (Zustand)
 │       └── i18n/         textos e formatação pt-BR
 ├── web/                  nginx: serve o app e faz proxy de /api
-├── docs/                 self-hosting, backup e mobile
+├── docs/                 self-hosting, backup, mobile e ONDE-PARAMOS
 ├── scripts/dev.js        sobe tudo junto no desenvolvimento
 ├── data/                 SEUS DADOS (fora do Git, criptografados)
 └── docker-compose.yml
@@ -96,6 +96,10 @@ aparecia no ranking ao lado das pessoas como se fosse uma, e nos empréstimos, o
 campos em cascata guardavam uma ligação que nenhuma tela consumia.
 
 ---
+
+> 📍 **Retomando o projeto?** Comece por
+> [`docs/ONDE-PARAMOS.md`](docs/ONDE-PARAMOS.md) — estado atual,
+> decisões tomadas com o porquê de cada uma, e o que falta.
 
 ## Andamento
 

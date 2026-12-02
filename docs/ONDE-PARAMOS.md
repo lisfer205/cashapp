@@ -23,7 +23,7 @@ removido e continua no histórico do Git.
 | **A — Dados cifrados no GitHub** | ✅ |
 | **B — Servidor dentro do navegador** | ✅ |
 | **C — Entrada: primeiro acesso e convite por link** | ✅ |
-| **D — Publicar no GitHub Pages; remover `api/`, Docker e nginx** | ✅ (falta só a primeira publicação, ver abaixo) |
+| **D — Publicar no GitHub Pages; remover `api/`, Docker e nginx** | ✅ |
 | 5 — PWA (instalável, offline) | ⬜ próxima |
 | 6 — APK Android (Capacitor) | ⬜ |
 | 7 — Documentação final | ⬜ |
@@ -243,11 +243,10 @@ restaurado também se conserta sozinho.
 
 ## O que falta
 
-**Primeira publicação (Fase D, parte manual).** Criar o repositório
-público do código, enviar, ligar o Pages (*Source: GitHub Actions*);
-depois, no app publicado, criar o grupo de verdade num repositório
-privado novo (`cashapp-teste` foi só para teste). Passo a passo no
-README, "Publicar o seu".
+**No ar desde 02/12/2026:** https://lisfer205.github.io/cashapp/
+(código em https://github.com/lisfer205/cashapp, público). Falta
+criar o grupo de verdade, no app publicado, num repositório privado
+novo (`cashapp-teste` foi só para teste).
 
 **Ainda não verificado num navegador de verdade:** as telas novas e
 a política de segurança de conteúdo. A primeira abertura do app

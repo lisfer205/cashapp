@@ -20,7 +20,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDados } from '../store/dados.js';
 import FolhaDeLancamento from '../components/FolhaDeLancamento.jsx';
@@ -39,6 +39,18 @@ import Resumos from './Resumos.jsx';
 // ---------------------------------------------------------------
 
 beforeEach(() => {
+  /**
+   * Relógio parado em 25/08/2026, a data em que os dados de
+   * mentira abaixo foram escritos.
+   *
+   * Sem isto, as telas que abrem no "mês atual" deixam de mostrar
+   * os lançamentos de teste assim que o calendário vira -- e o
+   * teste quebra sem que nada no app tenha mudado. Só o Date é
+   * falsificado: os timers continuam reais, senão o React trava.
+   */
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 7, 25, 12, 0, 0));
+
   // Usado pelo seletor de tema e pela paleta dos gráficos.
   if (!window.matchMedia) {
     window.matchMedia = (consulta) => ({
@@ -61,7 +73,10 @@ beforeEach(() => {
   }
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 // ---------------------------------------------------------------
 // Dados de mentira

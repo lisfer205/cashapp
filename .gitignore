@@ -54,3 +54,6 @@ ehthumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Chave do teste contra o GitHub de verdade (scripts/testar-github.mjs)
+scripts/.chave-de-teste

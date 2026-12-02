@@ -1,65 +1,56 @@
 /**
  * ===============================================================
- * Cliente da API
+ * Porta de entrada dos dados
  *
- * Um so lugar para falar com o backend. Concentra tres coisas que
- * seriam facilmente esquecidas se ficassem espalhadas:
+ * As telas e os stores pedem dados por caminho, como sempre
+ * pediram: pedir('/api/lancamentos', { metodo: 'POST', ... }).
  *
- *   - mandar os cookies de sessao junto (credentials)
- *   - transformar erro do servidor em Error com mensagem em
- *     portugues, ja pronta para a tela
- *   - nunca chamar endereco de fora: todo caminho e relativo,
- *     entao o app so conversa com o proprio servidor
+ * Antes, isso virava uma requisicao para o servidor de casa.
+ * Agora o "servidor" roda dentro do proprio navegador
+ * (src/servidor/) e guarda os dados no GitHub. Esta funcao so
+ * entrega o pedido a ele.
+ *
+ * Manter a mesma porta foi deliberado: nenhuma tela precisou
+ * saber que o servidor mudou de lugar.
  * ===============================================================
  */
 
-/** Erro vindo da API, com codigo estavel para o app tratar. */
-export class ErroDaApi extends Error {
-  constructor(mensagem, { codigo, status } = {}) {
-    super(mensagem);
-    this.name = 'ErroDaApi';
-    this.codigo = codigo ?? 'erro_desconhecido';
-    this.status = status ?? 0;
-  }
+import { ErroDaApi } from './erro.js';
+
+export { ErroDaApi };
+
+/** O servidor local em uso. Definido quando o app abre. */
+let servidor = null;
+
+/**
+ * Liga (ou desliga, com null) o servidor que atende os pedidos.
+ *
+ * @param {{pedir: (caminho: string, opcoes?: object) => Promise<unknown>} | null} novo
+ */
+export function definirServidor(novo) {
+  servidor = novo;
+}
+
+/** O servidor atual, para quem precisa de mais do que pedir(). */
+export function servidorAtual() {
+  return servidor;
 }
 
 /**
- * Faz uma requisicao para a API.
+ * Faz um pedido ao servidor local.
  *
- * @param {string} caminho  sempre relativo, comecando com /api
- * @param {{metodo?: string, corpo?: unknown, sinal?: AbortSignal}} [opcoes]
+ * @param {string} caminho  ex.: "/api/lancamentos"
+ * @param {{metodo?: string, corpo?: unknown}} [opcoes]
  */
-export async function pedir(caminho, { metodo = 'GET', corpo, sinal } = {}) {
-  let resposta;
-
-  try {
-    resposta = await fetch(caminho, {
-      method: metodo,
-      // "same-origin" manda o cookie de sessao, e so para o
-      // proprio servidor.
-      credentials: 'same-origin',
-      headers: corpo === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: corpo === undefined ? undefined : JSON.stringify(corpo),
-      signal: sinal,
-    });
-  } catch (erro) {
-    if (erro.name === 'AbortError') throw erro;
-    throw new ErroDaApi(
-      'Não foi possível falar com o servidor. Verifique se ele está rodando.',
-      { codigo: 'sem_conexao' },
-    );
-  }
-
-  if (resposta.status === 204) return null;
-
-  const dados = await resposta.json().catch(() => null);
-
-  if (!resposta.ok) {
-    throw new ErroDaApi(dados?.erro?.mensagem ?? `O servidor respondeu ${resposta.status}.`, {
-      codigo: dados?.erro?.codigo,
-      status: resposta.status,
+export async function pedir(caminho, opcoes = {}) {
+  if (!servidor) {
+    // 401 de proposito: e o mesmo sinal de "ninguem entrou" que o
+    // servidor antigo dava, e as telas ja sabem o que fazer com ele.
+    throw new ErroDaApi('Este aparelho ainda não está ligado a nenhum grupo.', {
+      codigo: 'nao_configurado',
+      status: 401,
     });
   }
 
-  return dados;
+  return servidor.pedir(caminho, opcoes);
 }

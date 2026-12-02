@@ -11,16 +11,19 @@
  * Sim, seria possivel atualizar so o item que mudou. Mas um
  * lancamento parcelado cria 12 registros, um aporte muda a meta
  * inteira, e desativar um perfil mexe em varias coisas ao mesmo
- * tempo. Recarregar e algumas dezenas de kilobytes numa rede
- * local, e elimina de vez a classe de bug em que a tela mostra
- * uma coisa e o arquivo tem outra.
+ * tempo. Recarregar agora nem passa pela rede -- o servidor roda
+ * no proprio navegador --, e elimina de vez a classe de bug em que
+ * a tela mostra uma coisa e os dados tem outra.
+ *
+ * Escrever tambem nao espera a rede: o servidor local aceita na
+ * hora e envia ao GitHub em segundo plano. "envio" conta como
+ * esse envio esta, para a tela mostrar (ver IndicadorDeEnvio).
  * ===============================================================
  */
 
 import { create } from 'zustand';
 
 import { pedir } from '../lib/api.js';
-import { usarPasskey } from '../lib/passkey.js';
 
 /** Caminho da API para cada colecao. */
 const CAMINHOS = {
@@ -57,6 +60,43 @@ export const useDados = create((definir, obter) => ({
   salvando: false,
   erro: null,
 
+  /** Como esta o envio ao GitHub: o que falta, se deu erro. */
+  envio: { pendentes: 0, enviando: false, erro: null, recusados: [] },
+
+  /** O motor em uso, para as acoes sobre o envio. */
+  _motor: null,
+  _desligar: null,
+
+  /**
+   * Liga o store ao servidor local: a cada novidade (de outra
+   * pessoa, ou de um envio que terminou), a tela se atualiza
+   * sozinha.
+   */
+  ligar(motor) {
+    obter()._desligar?.();
+
+    const desligar = motor.assinar((tipo) => {
+      if (tipo === 'envio') definir({ envio: motor.estado() });
+      if (tipo === 'dados' && obter().carregado) {
+        obter()
+          .carregar({ silencioso: true })
+          .catch(() => {});
+      }
+    });
+
+    definir({ _motor: motor, _desligar: desligar, envio: motor.estado() });
+  },
+
+  /** Envia de novo agora (depois de a pessoa resolver o problema). */
+  tentarEnviarDeNovo() {
+    return obter()._motor?.tentarDeNovo();
+  },
+
+  /** A pessoa leu os avisos de alteracao recusada. */
+  dispensarRecusados() {
+    obter()._motor?.dispensarRecusados();
+  },
+
   limparErro() {
     definir({ erro: null });
   },
@@ -77,7 +117,14 @@ export const useDados = create((definir, obter) => ({
 
   /** Zera tudo (usado ao sair). */
   esquecer() {
-    definir({ ...VAZIO, carregado: false });
+    obter()._desligar?.();
+    definir({
+      ...VAZIO,
+      carregado: false,
+      _motor: null,
+      _desligar: null,
+      envio: { pendentes: 0, enviando: false, erro: null, recusados: [] },
+    });
   },
 
   /**
@@ -197,27 +244,23 @@ export const useDados = create((definir, obter) => ({
   /**
    * Transfere a administracao.
    *
-   * Pede a passkey de novo antes de mandar: estar logado prova
-   * que voce entrou algum dia, isto prova que e voce, agora.
+   * Antes pedia a passkey de novo. Sem servidor para conferir a
+   * assinatura, isso nao protegeria nada; a confirmacao e a da
+   * propria tela.
    */
   async transferirAdmin(perfilId) {
-    return obter()._escrever(async () => {
-      const { opcoes } = await pedir('/api/auth/reautenticar/opcoes', { metodo: 'POST' });
-      const resposta = await usarPasskey(opcoes);
-
-      return pedir(`/api/perfis/${perfilId}/transferir-admin`, {
-        metodo: 'POST',
-        corpo: { resposta },
-      });
-    });
+    return obter()._escrever(() =>
+      pedir(`/api/perfis/${perfilId}/transferir-admin`, { metodo: 'POST' }),
+    );
   },
 
   /**
-   * Busca o backup no servidor.
+   * Busca o backup no servidor local.
    *
    * Vem de la, e nao montado com o que a tela tem em memoria:
-   * quem nao pode ver o patrimonio recebe a lista vazia, e um
-   * backup montado aqui sairia incompleto sem ninguem perceber.
+   * quem nao pode ver o patrimonio recebe a lista vazia na tela, e
+   * um backup montado com ela sairia incompleto sem ninguem
+   * perceber.
    */
   async buscarBackup() {
     return pedir('/api/backup');

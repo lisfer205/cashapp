@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ErroDaApi } from '../lib/api.js';
+import { ErroDaApi } from '../lib/erro.js';
 import { ErroDeConflito, criarClienteGitHub, shaDoBlob } from './github.js';
 
 /**

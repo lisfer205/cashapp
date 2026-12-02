@@ -58,11 +58,10 @@ export default function App() {
       <div className="tela-central">
         <div className="tela-central__conteudo">
           <div className="cartao">
-            <div className="cartao__titulo">Sem conexão com o servidor</div>
+            <div className="cartao__titulo">Não foi possível abrir os dados</div>
             <Aviso tipo="erro">{erro}</Aviso>
             <p className="campo__dica" style={{ marginTop: 14 }}>
-              Confira se a janela do terminal onde você rodou <code>npm run dev</code> continua
-              aberta.
+              Os dados ficam no GitHub. Confira a internet e tente de novo.
             </p>
             <button
               type="button"

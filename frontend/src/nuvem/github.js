@@ -29,7 +29,7 @@
  * ===============================================================
  */
 
-import { ErroDaApi } from '../lib/api.js';
+import { ErroDaApi } from '../lib/erro.js';
 
 const API = 'https://api.github.com';
 

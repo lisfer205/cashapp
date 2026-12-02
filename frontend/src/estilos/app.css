@@ -912,6 +912,72 @@
 }
 
 /* ---------------------------------------------------------------
+   Envio ao GitHub em segundo plano (IndicadorDeEnvio.jsx)
+
+   O selo fica no canto oposto ao botão Lançar e na mesma altura:
+   à vista, mas sem disputar atenção com o que a pessoa está
+   fazendo.
+   --------------------------------------------------------------- */
+
+.selo-envio {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 24;
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 180px);
+
+  padding: 7px 12px;
+  border-radius: var(--raio-pilula);
+  border: 1px solid var(--borda);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  box-shadow: var(--sombra);
+
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.selo-envio--espera {
+  border-color: transparent;
+  background: var(--alerta-fundo);
+  color: var(--alerta);
+}
+
+.selo-envio__ponto {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--destaque);
+  animation: selo-envio-pulso 1.2s ease-in-out infinite;
+}
+
+@keyframes selo-envio-pulso {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selo-envio__ponto {
+    animation: none;
+  }
+}
+
+.envio__recusados {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.envio__explicacao {
+  margin: 6px 0 10px;
+}
+
+/* ---------------------------------------------------------------
    Tela larga
    --------------------------------------------------------------- */
 
@@ -953,6 +1019,10 @@
 
   .fab {
     bottom: 28px;
+  }
+
+  .selo-envio {
+    bottom: 40px;
   }
 
   /* A folha vira uma janela centralizada. */

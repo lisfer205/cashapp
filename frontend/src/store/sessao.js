@@ -18,8 +18,10 @@
 
 import { create } from 'zustand';
 
-import { ErroDaApi, pedir } from '../lib/api.js';
+import { ErroDaApi, definirServidor, pedir } from '../lib/api.js';
 import { criarPasskey, usarPasskey } from '../lib/passkey.js';
+import { abrirServidor } from '../servidor/conectar.js';
+import { CORES_DE_AVATAR } from '../servidor/modelo.js';
 import { useDados } from './dados.js';
 
 export const useSessao = create((definir, obter) => ({
@@ -46,6 +48,31 @@ export const useSessao = create((definir, obter) => ({
    * faz a sessao sobreviver a um F5.
    */
   async iniciar() {
+    definir({ estado: 'carregando', erro: null });
+
+    /**
+     * Primeiro, abrir os dados deste aparelho no GitHub. E aqui que
+     * aparecem os problemas de verdade: sem internet, chave de
+     * acesso vencida, chave de criptografia errada.
+     */
+    let motor;
+    try {
+      motor = await abrirServidor();
+    } catch (erro) {
+      definir({ estado: 'falha', erro: erro.message });
+      return;
+    }
+
+    definirServidor(motor);
+
+    if (!motor) {
+      // Aparelho ainda nao ligado a nenhum grupo.
+      definir({ estado: 'primeiro-acesso', coresDisponiveis: CORES_DE_AVATAR, erro: null });
+      return;
+    }
+
+    useDados.getState().ligar(motor);
+
     try {
       const eu = await pedir('/api/eu');
       definir({

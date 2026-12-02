@@ -41,7 +41,7 @@
  * ===============================================================
  */
 
-import { ErroDaApi } from '../lib/api.js';
+import { ErroDaApi } from '../lib/erro.js';
 import { ErroDeCifra, cifrar, decifrar } from './cifra.js';
 import { ErroDeConflito, shaDoBlob } from './github.js';
 
@@ -391,6 +391,16 @@ export function criarArmazem({ github, chave }) {
   }
 
   return {
+    /**
+     * Uma copia do que o armazem sabe agora, sem ir ao GitHub.
+     * Logo depois de uma gravacao, e exatamente o que foi gravado.
+     *
+     * @returns {object|null}
+     */
+    instantaneo() {
+      return modelo ? structuredClone(modelo) : null;
+    },
+
     /**
      * Le os dados mais recentes.
      *

@@ -4,45 +4,104 @@ Documento de continuidade. Serve para retomar o projeto em outra
 máquina — ou depois de meses parado — sem depender de lembrar
 nada de cabeça.
 
-**Última atualização:** 28 de agosto de 2026.
+**Última atualização:** 2 de dezembro de 2026.
 
 ---
 
 ## Em uma frase
 
-O Cashapp está completo até a Fase 4 (todas as telas funcionando,
-com testes). Falta colocá-lo para rodar num servidor de verdade,
-e depois PWA, APK e documentação final.
+O Cashapp trocou o servidor de casa (Docker) pelo **GitHub**: os
+dados ficam cifrados num repositório privado, e o próprio navegador
+lê e grava neles. A camada nova está pronta e testada (Fases A e
+B); falta a entrada no app (Fase C) e a publicação (Fase D).
 
 | Fase | Estado |
 |---|---|
-| 0 — Preparação do ambiente | ✅ |
-| 1 — Esqueleto | ✅ |
-| 2 — Backend e login por passkey | ✅ |
-| 3 — Cálculos e testes | ✅ |
-| 4 — Telas do aplicativo | ✅ |
-| **Instalação no servidor de casa** | 🔄 **em andamento** |
+| 0 a 4 — Esqueleto, backend, cálculos, telas | ✅ |
+| ~~Instalação no servidor de casa~~ | ❌ abandonada em 02/12/2026 (ver abaixo) |
+| **A — Dados cifrados no GitHub** | ✅ |
+| **B — Servidor dentro do navegador** | ✅ |
+| **C — Entrada: primeiro acesso e convite por link** | ⬜ próxima |
+| **D — Publicar no GitHub Pages; remover `api/`, Docker e nginx** | ⬜ |
 | 5 — PWA (instalável, offline) | ⬜ |
 | 6 — APK Android (Capacitor) | ⬜ |
 | 7 — Documentação final | ⬜ |
 
-**402 testes de cálculo e tela + 74 de API**, todos passando.
+**551 testes no frontend + 74 da API antiga**, todos passando.
 Build limpo.
 
 ---
 
 ## O que está rodando agora
 
-Nada. O desenvolvimento acontecia num notebook corporativo, e o
-projeto está sendo movido para o PC de casa (Windows 11).
-
-Para rodar em desenvolvimento, em qualquer máquina com Node 22+:
+Em desenvolvimento, só o frontend:
 
 ```bash
-npm run instalar
-npm run dev          # abre em http://localhost:5173
-npm test             # os 476 testes
+npm --prefix frontend run dev    # abre em http://localhost:5173
+npm test
 ```
+
+Em modo de desenvolvimento o app usa um **GitHub simulado**, guardado
+no próprio navegador, e cria sozinho um grupo "Família de teste".
+Nada toca repositório de verdade. Para zerar: apagar o localStorage
+do site.
+
+A pasta `api/` ainda existe e seus testes ainda rodam, mas o app não
+a usa mais. Sai na Fase D.
+
+---
+
+## Por que o GitHub, e não o servidor de casa
+
+O notebook de trabalho não tem Docker, e manter um PC de casa ligado
+e exposto era o ponto frágil do plano. Com o GitHub: custo zero,
+nenhum servidor para manter, e o histórico do Git vira backup de
+graça.
+
+**O que se perdeu, conscientemente:**
+
+- **Login por passkey.** Sem servidor, não há quem confira a
+  assinatura. Quem tem a chave do grupo (que chega pelo convite)
+  entra.
+- **Permissões como tranca.** Continuam todas no código e são
+  conferidas a cada pedido, mas agora organizam o uso: todo
+  aparelho do grupo tem a chave dos dados inteiros. Impedem o
+  engano, não alguém técnico decidido.
+- **Trava no aparelho.** Decidido *sem trava*: o bloqueio de tela
+  do celular é a proteção. O aparelho guarda no `localStorage` o
+  token, a chave e a fila de envio (esta, em texto claro).
+
+### Como funciona (src/nuvem e src/servidor)
+
+**`nuvem/` — o armazém.** Os dados viram arquivos em `dados/` no
+repositório: uma coleção por arquivo, lançamentos um arquivo por
+ano. Cada **registro** é cifrado em separado (AES-256-GCM), para
+que um lançamento novo seja uma linha nova no Git — cifrar o
+arquivo inteiro geraria uma cópia completa a cada gravação e o
+repositório incharia gigabytes por ano. Gravar usa a API de baixo
+nível do Git com `force: false`: se outra pessoa gravou antes, o
+GitHub recusa, e o armazém **refaz a operação** sobre a versão nova
+(em vez de tentar juntar arquivos).
+
+**`servidor/` — o servidor que roda no navegador.** As mesmas rotas
+e regras de `api/` (`/api/lancamentos` etc.), portadas. As telas
+não mudaram: continuam chamando `pedir()`.
+
+**Salvar na hora, enviar depois** (`servidor/motor.js`). A rota
+roda na hora sobre os dados em memória (validação incluída), a
+tela já mostra o resultado, e o pedido vai para uma fila guardada
+no aparelho. Em segundo plano a fila vai ao GitHub num commit só.
+Sem internet, espera e tenta de novo sozinha. Pedido que deixou de
+valer no envio (alguém mudou o que ele usava) é **recusado com o
+motivo na tela**, nunca some calado. Cada pedido guarda os ids e a
+data que gerou, para dar o mesmo resultado toda vez que é refeito.
+
+**Medido no GitHub de verdade:** gravar leva ~2,2 s (três chamadas
+em sequência) — por isso o envio é em segundo plano. Abrir o app
+sem novidades: ~0,7 s.
+
+**Teste contra o GitHub real:** `scripts/testar-github.mjs`, no
+repositório privado de teste `lisfer205/cashapp-teste`.
 
 ---
 
@@ -91,8 +150,10 @@ Um administrador por grupo, que pode tudo por definição. Catorze
 permissões concedidas uma a uma. Três **nunca** são concedidas:
 conceder permissões, transferir a administração e importar backup.
 
-**Esconder no menu é experiência; o filtro no servidor é a
-tranca.** O que a pessoa não pode ver não sai de `/api/dados`.
+**Esconder no menu é experiência; o filtro de `/api/dados` é a
+regra.** O que a pessoa não pode ver não sai de lá para as telas.
+Desde a troca pelo GitHub isso deixou de ser tranca (ver "O que se
+perdeu" acima): o aparelho tem os dados inteiros.
 
 **Exceção deliberada:** a despesa dividida com você chega até você
 mesmo sem a permissão de ver lançamentos alheios. Ela pesa no seu
@@ -127,95 +188,46 @@ metade.
 ### Migração
 
 Nada de script de migração com janela de manutenção. Os ajustes
-rodam **na leitura** (`normalizarBanco` e `normalizarEstado` em
-`api/lib/bd.js`), são idempotentes, e assim um backup antigo
+rodam **na leitura** (`normalizarModelo` em
+`frontend/src/servidor/modelo.js`), são idempotentes e
+determinísticos (nada de id aleatório: todo aparelho normaliza e
+precisa chegar ao mesmo resultado), e assim um backup antigo
 restaurado também se conserta sozinho.
 
 ---
 
-## Instalação no servidor de casa — o plano
+## O que falta
 
-**Máquina:** PC de casa, Windows 11.
-**Acesso:** de qualquer lugar, pelo celular, com Face ID.
-**Caminho escolhido:** Tailscale.
+**Fase C — entrada no app.** Hoje, em produção, um aparelho novo
+não tem como entrar (as telas de primeiro acesso e convite ainda
+são as de passkey). Plano:
 
-### Por que Tailscale
+- primeiro acesso: o admin informa o repositório e um token do
+  GitHub (fine-grained, só esse repositório, Contents: leitura e
+  escrita); o app gera a chave de criptografia e prepara o
+  repositório;
+- convite: vira um **link** (ou QR code) com repositório, token,
+  chave e perfil. Um código de 12 letras não cabe tudo isso. A
+  parte sensível vai depois do `#` do link, que o navegador não
+  envia a servidor nenhum;
+- a chave de criptografia precisa ser mostrada ao admin para
+  guardar em dois lugares: **perdeu a chave, perdeu os dados.**
 
-Passkey **não funciona por endereço de IP**. A regra do WebAuthn é
-`localhost` ou um domínio com HTTPS válido — não tem meio-termo.
-Acessar `http://192.168.0.10:8080` carrega o app, mas o Face ID
-não aparece.
+**Fase D — publicar.** Repositório do código (público, exigência do
+GitHub Pages gratuito) + repositório de dados (privado). Remover
+`api/`, Docker, nginx e o proxy do Vite.
 
-O Tailscale dá um domínio (`maquina.tailnet.ts.net`) com
-certificado HTTPS automático, sem abrir nenhuma porta no roteador
-e sem endereço público. As alternativas eram Cloudflare Tunnel
-(que descriptografa o tráfego no meio) e domínio próprio com porta
-aberta (mais trabalho e mais exposição).
-
-### Blocos
-
-| # | O quê | Estado |
-|---|---|---|
-| 1 | Instalar Docker Desktop, Node, Git e Tailscale | 🔄 |
-| 2 | Levar o projeto para `C:\dev\financas` | 🔄 |
-| 3 | Tailscale: pegar o endereço e ligar o HTTPS | ⬜ |
-| 4 | Preencher o `.env` | ⬜ |
-| 5 | `docker compose up` | ⬜ |
-| 6 | Cadastrar a passkey no endereço definitivo | ⬜ |
-| 7 | Instalar no celular (PWA) | ⬜ |
-
-### Decisões já tomadas sobre a instalação
-
-**Começa com dados zerados.** Não vale carregar o `data` do
-notebook: a passkey de lá está amarrada a `localhost` e não
-funcionaria no endereço novo de qualquer forma. O que havia era
-teste.
-
-**Chave mestra nova**, gerada no PC de casa. Em PowerShell, sem
-precisar do Node:
-
-```powershell
-$bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-[Convert]::ToBase64String($bytes)
-```
-
-Guardar em dois lugares. **Perdeu a chave, perdeu os dados** — não
-existe recuperação.
-
-**Tailscale antes do `.env`**, porque o endereço que ele dá é
-justamente o que vai em `RP_ID` e `ORIGEM_ESPERADA`.
-
-**O Windows não pode dormir.** Se suspender, o servidor fica
-inacessível mesmo com o PC "ligado". Configurar em
-*Sistema → Energia*: tela desliga, PC nunca suspende.
-
----
-
-## ⚠️ Pendências conhecidas
-
-**`docker compose up` nunca foi executado.** Os arquivos
-(`docker-compose.yml`, `api/Dockerfile`, `web/Dockerfile`,
-`web/nginx.conf`) estão escritos e completos, mas validados apenas
-por leitura — a máquina de desenvolvimento não tinha Docker. É
-provável que a primeira execução dê erro. Este é o bloco 5.
-
-**O nginx serve só HTTP na porta 80.** O HTTPS vem do
-`tailscale serve`, por fora do container. Se um dia sair do
-Tailscale, o `web/nginx.conf` precisa ganhar TLS.
-
-**Não existe modo offline.** É a Fase 5. Vale mesmo com o servidor
-sempre ligado — celular perde sinal em elevador e estacionamento.
-Atenção: duas pessoas editando o mesmo dado offline geram
-conflito, e resolver conflito em dinheiro é onde nascem bugs
-caros. Não é item pequeno.
+**Fase 5 — offline de verdade.** A fila já sobrevive a fechar o
+app, mas abrir o app sem internet ainda não funciona: falta guardar
+uma cópia dos dados no aparelho (IndexedDB) e o service worker.
 
 ---
 
 ## Como retomar
 
 Abra o Claude Code dentro de `C:\dev\financas` e diga que quer
-continuar de onde parou, apontando este arquivo. O essencial está
+continuar de onde parou (próxima: Fase C), apontando este
+arquivo. O essencial está
 aqui; o resto está no `README.md`, nos comentários do código e nas
 mensagens de commit — que explicam o *porquê*, não o *o quê*.
 

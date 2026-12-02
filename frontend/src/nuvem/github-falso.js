@@ -23,11 +23,15 @@ import { ErroDeConflito, shaDoBlob } from './github.js';
 /**
  * @param {{
  *   aoGravar?: (falso: object) => void | Promise<void>,
+ *   inicial?: object,
+ *   aoMudar?: (falso: object) => void,
  * }} [opcoes]
  *   "aoGravar" roda no meio da gravacao, antes da trava. Os testes
  *   usam para simular outra pessoa gravando naquele instante.
+ *   "inicial" e "aoMudar" servem ao modo de desenvolvimento, que
+ *   guarda o repositorio no navegador (ver exportar()).
  */
-export function criarGitHubFalso({ aoGravar } = {}) {
+export function criarGitHubFalso({ aoGravar, inicial, aoMudar } = {}) {
   /** sha -> conteudo */
   const blobs = new Map();
   /** sha da arvore -> Map(caminho -> sha do blob) */
@@ -102,6 +106,7 @@ export function criarGitHubFalso({ aoGravar } = {}) {
 
       ponta = await novoCommit(conteudo);
       falso.ultimaMensagem = mensagem;
+      aoMudar?.(falso);
       return { ...ponta };
     },
 
@@ -110,6 +115,21 @@ export function criarGitHubFalso({ aoGravar } = {}) {
       const sha = await shaDoBlob(texto);
       blobs.set(sha, texto);
       ponta = await novoCommit(new Map([[caminho, sha]]));
+      aoMudar?.(falso);
+    },
+
+    /**
+     * O estado atual, pronto para JSON. Guarda so a ponta: o
+     * historico de versoes nao interessa ao modo de
+     * desenvolvimento, e sem ele cabe no armazenamento do navegador.
+     */
+    exportar() {
+      if (!ponta) return null;
+      const arquivos = arvores.get(ponta.arvore);
+      return {
+        numeroDoCommit,
+        arquivos: Object.fromEntries([...arquivos].map(([caminho, sha]) => [caminho, blobs.get(sha)])),
+      };
     },
 
     // -----------------------------------------------------------
@@ -145,6 +165,30 @@ export function criarGitHubFalso({ aoGravar } = {}) {
       return numeroDoCommit;
     },
   };
+
+  /** Restaura o que exportar() devolveu. */
+  async function restaurar(salvo) {
+    const conteudo = new Map();
+    for (const [caminho, texto] of Object.entries(salvo.arquivos)) {
+      const sha = await shaDoBlob(texto);
+      blobs.set(sha, texto);
+      conteudo.set(caminho, sha);
+    }
+    numeroDoCommit = salvo.numeroDoCommit;
+    ponta = await novoCommit(conteudo);
+  }
+
+  if (inicial) {
+    // O restauro e assincrono; toda operacao espera por ele antes.
+    const pronto = restaurar(inicial);
+    for (const nome of ['lerPonta', 'listarArquivos', 'lerArquivo', 'gravar', 'iniciar']) {
+      const original = falso[nome];
+      falso[nome] = async (...args) => {
+        await pronto;
+        return original(...args);
+      };
+    }
+  }
 
   return falso;
 }

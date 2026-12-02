@@ -63,6 +63,10 @@ export function criarGitHubFalso({ aoGravar, inicial, aoMudar } = {}) {
   const falso = {
     chamadas,
 
+    async lerInformacoes() {
+      return { privado: true };
+    },
+
     async lerPonta() {
       chamadas.lerPonta += 1;
       return ponta ? { ...ponta } : null;

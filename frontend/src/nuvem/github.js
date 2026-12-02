@@ -159,6 +159,17 @@ export function criarClienteGitHub({ dono, repositorio, token, buscar = globalTh
 
   return {
     /**
+     * O que o app precisa saber do repositorio antes de usa-lo.
+     *
+     * @returns {Promise<{privado: boolean}>}
+     */
+    async lerInformacoes() {
+      const { dados } = await chamar('');
+      ramo = dados.default_branch ?? 'main';
+      return { privado: dados.private === true };
+    },
+
+    /**
      * A ponta do historico: o commit mais recente e a arvore de
      * arquivos dele.
      *

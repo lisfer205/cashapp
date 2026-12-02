@@ -20,9 +20,13 @@ import Aviso from '../components/Aviso.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Campo from '../components/Campo.jsx';
 import CampoValor from '../components/CampoValor.jsx';
+import EsteAparelho from '../components/EsteAparelho.jsx';
 import Folha from '../components/Folha.jsx';
+import FolhaDeConvite from '../components/FolhaDeConvite.jsx';
 import TelaCabecalho from '../components/TelaCabecalho.jsx';
 import { pedir } from '../lib/api.js';
+import { montarConvite } from '../servidor/acesso.js';
+import { lerAparelho } from '../servidor/conectar.js';
 import {
   REGRAS_DE_ORCAMENTO,
   compararVersoes,
@@ -244,6 +248,9 @@ export default function Configuracoes() {
             )}
           </nav>
         </div>
+
+        {/* ---- Este aparelho ---- */}
+        <EsteAparelho />
 
         {/* ---- Backup ---- */}
         <Backup />
@@ -902,6 +909,18 @@ function FolhaDoGrupo({ aoFechar }) {
 // Perfis
 // ===============================================================
 
+/**
+ * O link do convite para um perfil. Leva as credenciais DESTE
+ * aparelho -- quem convida empresta a propria chave de acesso.
+ */
+function linkDeConvite(perfil, eu) {
+  return {
+    nome: perfil.nome,
+    ehVoce: perfil.id === eu?.id,
+    link: montarConvite(lerAparelho(), perfil.id),
+  };
+}
+
 function FolhaDePerfis({ config, aoFechar, aoVerPermissoes }) {
   const estado = useDados();
   const {
@@ -919,7 +938,7 @@ function FolhaDePerfis({ config, aoFechar, aoVerPermissoes }) {
   const [criando, setCriando] = useState(false);
   const [nome, setNome] = useState('');
   const [erro, setErro] = useState(null);
-  /** Código recém-gerado. Aparece uma vez só. */
+  /** O link do convite que está na tela. */
   const [convite, setConvite] = useState(null);
   const [transferindoPara, setTransferindoPara] = useState(null);
 
@@ -953,7 +972,7 @@ function FolhaDePerfis({ config, aoFechar, aoVerPermissoes }) {
 
       setNome('');
       setCriando(false);
-      setConvite({ ...resposta.convite, nome: resposta.item.nome });
+      setConvite(linkDeConvite(resposta.item, estado.perfil));
     } catch (falha) {
       setErro(falha.message);
     }
@@ -962,58 +981,22 @@ function FolhaDePerfis({ config, aoFechar, aoVerPermissoes }) {
   async function novoConvite(perfil) {
     setErro(null);
     try {
-      const resposta = await gerarConvite(perfil.id);
-      setConvite({ ...resposta.convite, nome: perfil.nome });
+      await gerarConvite(perfil.id);
+      setConvite(linkDeConvite(perfil, estado.perfil));
     } catch (falha) {
       setErro(falha.message);
     }
   }
 
-  // ---- Passo à parte: o código do convite ----
+  // ---- Passo à parte: o link do convite ----
   if (convite) {
     return (
-      <Folha titulo="Convite criado" aoFechar={() => setConvite(null)}>
-        <Aviso tipo="informacao">
-          Passe este código para <strong>{convite.nome}</strong>. Na tela de entrada, ela toca em
-          &ldquo;Primeira vez? Tenho um convite&rdquo;.
-        </Aviso>
-
-        <div
-          className="cartao"
-          style={{ textAlign: 'center', padding: '22px 16px', marginTop: 16, boxShadow: 'none' }}
-        >
-          <div
-            className="numero"
-            style={{ fontSize: 24, fontWeight: 650, letterSpacing: '0.1em' }}
-          >
-            {convite.codigo}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="botao"
-          style={{ width: '100%', marginTop: 12 }}
-          onClick={() => navigator.clipboard?.writeText(convite.codigo)}
-        >
-          Copiar código
-        </button>
-
-        <p className="campo__dica" style={{ marginTop: 14 }}>
-          Vale por {convite.horas} horas e serve uma vez só. <strong>Anote agora</strong> — depois
-          desta tela o servidor guarda apenas uma impressão digital dele, e não dá para recuperar.
-          Se perder, é só gerar outro.
-        </p>
-
-        <button
-          type="button"
-          className="botao botao--destaque botao--grande"
-          style={{ marginTop: 18 }}
-          onClick={() => setConvite(null)}
-        >
-          Já anotei
-        </button>
-      </Folha>
+      <FolhaDeConvite
+        nome={convite.nome}
+        link={convite.link}
+        ehVoce={convite.ehVoce}
+        aoFechar={() => setConvite(null)}
+      />
     );
   }
 
@@ -1186,10 +1169,9 @@ function FolhaDePerfis({ config, aoFechar, aoVerPermissoes }) {
 /**
  * Transferência da administração.
  *
- * Duas travas, porque a operação não tem volta pelo app:
- * uma confirmação escrita e a passkey pedida de novo, aqui e
- * agora. Estar logado prova que você entrou algum dia; a digital
- * prova que é você, neste momento.
+ * Uma trava, porque a operação não tem volta pelo app: a
+ * confirmação escrita. (Sem servidor, não há como pedir a digital:
+ * não existe quem a confira.)
  */
 function FolhaDeTransferencia({ alvo, aoFechar, aoConfirmar, salvando }) {
   const [confirmou, setConfirmou] = useState(false);
@@ -1215,9 +1197,9 @@ function FolhaDeTransferencia({ alvo, aoFechar, aoConfirmar, salvando }) {
       </Aviso>
 
       <p className="campo__dica" style={{ marginTop: 14 }}>
-        Se um dia isso travar — celular perdido, viagem, desentendimento — existe uma saída pelo
-        servidor: um comando que roda na máquina onde o Cashapp está instalado e devolve a
-        administração. Está documentado no README.
+        Se um dia isso travar — celular perdido, viagem, desentendimento — existe uma saída
+        técnica: um comando que, com a chave de criptografia e uma chave de acesso do GitHub,
+        devolve a administração. Está documentado no README.
       </p>
 
       <label className="caixa" style={{ marginTop: 18 }}>
@@ -1228,9 +1210,6 @@ function FolhaDeTransferencia({ alvo, aoFechar, aoConfirmar, salvando }) {
         />
         <span>
           <span className="caixa__titulo">Eu entendi e quero transferir</span>
-          <span className="caixa__dica">
-            Seu aparelho vai pedir a digital para confirmar que é você.
-          </span>
         </span>
       </label>
 
@@ -1248,7 +1227,7 @@ function FolhaDeTransferencia({ alvo, aoFechar, aoConfirmar, salvando }) {
           disabled={!confirmou || salvando}
           onClick={transferir}
         >
-          {salvando ? 'Aguardando confirmação…' : `Transferir para ${alvo.nome}`}
+          {salvando ? 'Transferindo…' : `Transferir para ${alvo.nome}`}
         </button>
         <button type="button" className="botao botao--fantasma" onClick={aoFechar}>
           Cancelar
@@ -1577,7 +1556,7 @@ function Backup() {
 
       <p className="campo__dica" style={{ marginBottom: 14 }}>
         O arquivo exportado contém todos os seus dados financeiros em texto puro. Guarde num lugar
-        seguro — ele não é criptografado como os arquivos do servidor.
+        seguro — ele não é criptografado como os dados no GitHub.
       </p>
 
       <div className="linha-botoes">
@@ -1614,7 +1593,7 @@ function Backup() {
             Backup restaurado: {resultado.totais.lancamentos} lançamentos,{' '}
             {resultado.totais.metas} metas, {resultado.totais.patrimonio} bens.
             {resultado.perfisRecriados > 0 &&
-              ` ${resultado.perfisRecriados} perfil(is) foram recriados e precisam cadastrar a passkey novamente.`}
+              ` ${resultado.perfisRecriados} perfil(is) foram recriados: cada pessoa precisa de um convite novo, em Pessoas e permissões.`}
           </Aviso>
         </div>
       )}

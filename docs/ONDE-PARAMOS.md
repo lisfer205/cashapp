@@ -12,8 +12,8 @@ nada de cabeça.
 
 O Cashapp trocou o servidor de casa (Docker) pelo **GitHub**: os
 dados ficam cifrados num repositório privado, e o próprio navegador
-lê e grava neles. A camada nova está pronta e testada (Fases A e
-B); falta a entrada no app (Fase C) e a publicação (Fase D).
+lê e grava neles. A camada nova e a entrada no app estão prontas e
+testadas (Fases A, B e C); falta publicar (Fase D).
 
 | Fase | Estado |
 |---|---|
@@ -21,13 +21,13 @@ B); falta a entrada no app (Fase C) e a publicação (Fase D).
 | ~~Instalação no servidor de casa~~ | ❌ abandonada em 02/12/2026 (ver abaixo) |
 | **A — Dados cifrados no GitHub** | ✅ |
 | **B — Servidor dentro do navegador** | ✅ |
-| **C — Entrada: primeiro acesso e convite por link** | ⬜ próxima |
-| **D — Publicar no GitHub Pages; remover `api/`, Docker e nginx** | ⬜ |
+| **C — Entrada: primeiro acesso e convite por link** | ✅ |
+| **D — Publicar no GitHub Pages; remover `api/`, Docker e nginx** | ⬜ próxima |
 | 5 — PWA (instalável, offline) | ⬜ |
 | 6 — APK Android (Capacitor) | ⬜ |
 | 7 — Documentação final | ⬜ |
 
-**551 testes no frontend + 74 da API antiga**, todos passando.
+**573 testes no frontend + 74 da API antiga**, todos passando.
 Build limpo.
 
 ---
@@ -42,9 +42,13 @@ npm test
 ```
 
 Em modo de desenvolvimento o app usa um **GitHub simulado**, guardado
-no próprio navegador, e cria sozinho um grupo "Família de teste".
-Nada toca repositório de verdade. Para zerar: apagar o localStorage
-do site.
+no próprio navegador. Nada toca repositório de verdade. As telas de
+entrada são as mesmas da versão publicada, só sem os campos de
+repositório e token. Para zerar: o botão "Zerar o GitHub simulado"
+na tela de boas-vindas.
+
+Para testar o app de desenvolvimento contra o GitHub de verdade:
+`VITE_GITHUB=real npm --prefix frontend run dev`.
 
 A pasta `api/` ainda existe e seus testes ainda rodam, mas o app não
 a usa mais. Sai na Fase D.
@@ -61,8 +65,8 @@ graça.
 **O que se perdeu, conscientemente:**
 
 - **Login por passkey.** Sem servidor, não há quem confira a
-  assinatura. Quem tem a chave do grupo (que chega pelo convite)
-  entra.
+  assinatura. Quem tem o convite (que leva token e chave) entra. Um
+  aparelho entra uma vez e fica; não há "sair e entrar" a cada uso.
 - **Permissões como tranca.** Continuam todas no código e são
   conferidas a cada pedido, mas agora organizam o uso: todo
   aparelho do grupo tem a chave dos dados inteiros. Impedem o
@@ -102,6 +106,37 @@ sem novidades: ~0,7 s.
 
 **Teste contra o GitHub real:** `scripts/testar-github.mjs`, no
 repositório privado de teste `lisfer205/cashapp-teste`.
+
+### Entrar no grupo (servidor/acesso.js)
+
+Um aparelho entra quando tem duas coisas: o **token** do GitHub
+(acesso ao repositório) e a **chave** de criptografia. Três jeitos:
+
+- **Criar o grupo** (uma vez, quem administra). A tela traz o passo
+  a passo do GitHub: criar o repositório privado e o token
+  fine-grained (só esse repositório; *Contents: Read and write*;
+  *No expiration*). O app recusa repositório público (as mensagens
+  de commit dizem quem fez o quê) e repositório que já tem grupo.
+  Gera a chave e a **mostra uma vez**, sem deixar seguir sem
+  confirmar que foi guardada: perdeu a chave, perdeu os dados.
+- **Convite.** Um **link** com repositório, token, chave e perfil,
+  tudo depois do `#` (que o navegador não envia a servidor nenhum).
+  Tocar no link abre a confirmação "Sou Fulano, entrar"; o app tira
+  o convite da barra de endereço na hora. O link não expira e vale
+  pela chave da casa — a tela insiste em mandar por mensagem
+  particular. A lista de pessoas mostra "convite pendente" até a
+  pessoa entrar (`POST /api/eu/entrou`). "Usar em outro aparelho"
+  é um convite para si mesmo.
+- **Recuperar com a chave.** Repositório + token + chave digitados;
+  a pessoa escolhe quem é. Para quando todos os aparelhos se
+  perderam.
+
+**Link vazou ou token venceu:** em Configurações → Este aparelho, o
+admin troca o token (o app confere se o novo abre o grupo antes de
+trocar), manda convites novos e, depois, apaga o token antigo no
+GitHub — só aí os links antigos param de funcionar. A chave de
+criptografia não muda (trocá-la exigiria recifrar tudo; fica para
+quando houver necessidade real).
 
 ---
 
@@ -198,24 +233,14 @@ restaurado também se conserta sozinho.
 
 ## O que falta
 
-**Fase C — entrada no app.** Hoje, em produção, um aparelho novo
-não tem como entrar (as telas de primeiro acesso e convite ainda
-são as de passkey). Plano:
-
-- primeiro acesso: o admin informa o repositório e um token do
-  GitHub (fine-grained, só esse repositório, Contents: leitura e
-  escrita); o app gera a chave de criptografia e prepara o
-  repositório;
-- convite: vira um **link** (ou QR code) com repositório, token,
-  chave e perfil. Um código de 12 letras não cabe tudo isso. A
-  parte sensível vai depois do `#` do link, que o navegador não
-  envia a servidor nenhum;
-- a chave de criptografia precisa ser mostrada ao admin para
-  guardar em dois lugares: **perdeu a chave, perdeu os dados.**
-
 **Fase D — publicar.** Repositório do código (público, exigência do
 GitHub Pages gratuito) + repositório de dados (privado). Remover
-`api/`, Docker, nginx e o proxy do Vite.
+`api/`, Docker, nginx e o proxy do Vite. Portar o
+`promover-admin.mjs` (devolver a administração) para o GitHub: com
+a chave e um token, roda no computador. Guia de uso para a família.
+
+QR code no convite: ficou de fora para não trazer dependência; o
+link já funciona por mensagem.
 
 **Fase 5 — offline de verdade.** A fila já sobrevive a fechar o
 app, mas abrir o app sem internet ainda não funciona: falta guardar
@@ -226,7 +251,7 @@ uma cópia dos dados no aparelho (IndexedDB) e o service worker.
 ## Como retomar
 
 Abra o Claude Code dentro de `C:\dev\financas` e diga que quer
-continuar de onde parou (próxima: Fase C), apontando este
+continuar de onde parou (próxima: Fase D), apontando este
 arquivo. O essencial está
 aqui; o resto está no `README.md`, nos comentários do código e nas
 mensagens de commit — que explicam o *porquê*, não o *o quê*.

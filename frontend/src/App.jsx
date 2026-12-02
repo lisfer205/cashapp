@@ -13,7 +13,7 @@
  * ===============================================================
  */
 
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 
 import Aviso from './components/Aviso.jsx';
@@ -23,13 +23,14 @@ import Layout from './components/Layout.jsx';
 import Cartoes from './pages/Cartoes.jsx';
 import Configuracoes from './pages/Configuracoes.jsx';
 import Emprestimos from './pages/Emprestimos.jsx';
-import Entrar from './pages/Entrar.jsx';
+import BoasVindas from './pages/BoasVindas.jsx';
+import ConfirmarConvite from './pages/ConfirmarConvite.jsx';
+import GuardarChave from './pages/GuardarChave.jsx';
 import Inicio from './pages/Inicio.jsx';
 import Lancamentos from './pages/Lancamentos.jsx';
 import Mais from './pages/Mais.jsx';
 import Metas from './pages/Metas.jsx';
 import NaoEncontrada from './pages/NaoEncontrada.jsx';
-import PrimeiroAcesso from './pages/PrimeiroAcesso.jsx';
 import Resumos from './pages/Resumos.jsx';
 import { useDados } from './store/dados.js';
 import { useSessao } from './store/sessao.js';
@@ -54,27 +55,7 @@ export default function App() {
   }
 
   if (estado === 'falha') {
-    return (
-      <div className="tela-central">
-        <div className="tela-central__conteudo">
-          <div className="cartao">
-            <div className="cartao__titulo">Não foi possível abrir os dados</div>
-            <Aviso tipo="erro">{erro}</Aviso>
-            <p className="campo__dica" style={{ marginTop: 14 }}>
-              Os dados ficam no GitHub. Confira a internet e tente de novo.
-            </p>
-            <button
-              type="button"
-              className="botao botao--destaque"
-              style={{ marginTop: 14 }}
-              onClick={iniciar}
-            >
-              Tentar de novo
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+    return <Falha erro={erro} aoTentarDeNovo={iniciar} />;
   }
 
   if (estado === 'logado') {
@@ -84,8 +65,76 @@ export default function App() {
   return (
     <>
       <BotaoTema flutuante />
-      {estado === 'primeiro-acesso' ? <PrimeiroAcesso /> : <Entrar />}
+      {estado === 'guardar-chave' && <GuardarChave />}
+      {estado === 'convite' && <ConfirmarConvite />}
+      {estado === 'boas-vindas' && <BoasVindas />}
     </>
+  );
+}
+
+/**
+ * Nao deu para abrir os dados.
+ *
+ * O caso comum e falta de internet: "Tentar de novo" resolve. O
+ * outro e a chave de acesso do GitHub ter sido trocada ou
+ * revogada: ai so um convite novo resolve, e a pessoa precisa de
+ * uma saida desta tela para colar esse convite.
+ */
+function Falha({ erro, aoTentarDeNovo }) {
+  const { desconectar } = useSessao();
+  const [confirmando, setConfirmando] = useState(false);
+
+  return (
+    <div className="tela-central">
+      <div className="tela-central__conteudo">
+        <div className="cartao">
+          <div className="cartao__titulo">Não foi possível abrir os dados</div>
+          <Aviso tipo="erro">{erro}</Aviso>
+          <p className="campo__dica" style={{ marginTop: 14 }}>
+            Os dados ficam no GitHub. Confira a internet e tente de novo.
+          </p>
+          <button
+            type="button"
+            className="botao botao--destaque"
+            style={{ marginTop: 14, width: '100%' }}
+            onClick={aoTentarDeNovo}
+          >
+            Tentar de novo
+          </button>
+
+          {confirmando ? (
+            <div style={{ marginTop: 18 }}>
+              <Aviso tipo="informacao">
+                Este aparelho sai do grupo, e você entra de novo com um convite novo. O que
+                estava esperando envio continua guardado aqui e sai quando você voltar para o
+                mesmo grupo.
+              </Aviso>
+              <div className="linha-botoes" style={{ marginTop: 12 }}>
+                <button type="button" className="botao" onClick={desconectar}>
+                  Usar um convite novo
+                </button>
+                <button
+                  type="button"
+                  className="botao botao--fantasma"
+                  onClick={() => setConfirmando(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="botao botao--fantasma"
+              style={{ marginTop: 8, width: '100%' }}
+              onClick={() => setConfirmando(true)}
+            >
+              Recebi um convite novo
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

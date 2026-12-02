@@ -6,20 +6,21 @@
  * ou de cadastro, não de uso diário — ficam aqui.
  */
 
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import Avatar from '../components/Avatar.jsx';
+import { FolhaDeDesconectar } from '../components/EsteAparelho.jsx';
 import TelaCabecalho from '../components/TelaCabecalho.jsx';
 import { dinheiro } from '../lib/formato.js';
 import { totaisDeEmprestimos } from '../lib/emprestimos.js';
 import { hoje as hojeDeVerdade } from '../lib/datas.js';
 import { patrimonioLiquido } from '../lib/patrimonio.js';
 import { cartoesDeCredito, podeFazer, useDados } from '../store/dados.js';
-import { useSessao } from '../store/sessao.js';
 
 export default function Mais() {
   const estado = useDados();
-  const { sair, ocupado } = useSessao();
+  const [desconectando, setDesconectando] = useState(false);
   const hoje = hojeDeVerdade();
   const moeda = estado.grupo?.moeda ?? 'BRL';
 
@@ -30,9 +31,9 @@ export default function Mais() {
   /**
    * O que a pessoa não pode ver simplesmente não aparece aqui.
    *
-   * Isso é experiência, não segurança: quem digitar o endereço na
-   * barra ainda tenta entrar. Quem barra de verdade é o servidor,
-   * que nem manda esses dados.
+   * Isso é organização, não segurança: as permissões combinam o
+   * que cada um mexe, mas todo aparelho do grupo tem a chave dos
+   * dados. Ver docs/ONDE-PARAMOS.md.
    */
   const itens = [
     {
@@ -109,18 +110,19 @@ export default function Mais() {
         <button
           type="button"
           className="botao botao--fantasma"
-          onClick={sair}
-          disabled={ocupado}
+          onClick={() => setDesconectando(true)}
           style={{ width: '100%' }}
         >
-          Sair
+          Desconectar este aparelho
         </button>
       </div>
 
+      {desconectando && <FolhaDeDesconectar aoFechar={() => setDesconectando(false)} />}
+
       <p className="rodape">
-        Seus dados ficam no seu servidor, criptografados.
+        Seus dados ficam num repositório privado do GitHub,
         <br />
-        Nenhuma conexão com serviços de terceiros.
+        criptografados neste aparelho antes de sair dele.
       </p>
     </>
   );

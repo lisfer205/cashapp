@@ -16,8 +16,8 @@
  *
  *   - "cookie adulterado" saiu: nao existe mais cookie;
  *   - o grupo vizinho e outro REPOSITORIO, como sera na vida real;
- *   - os testes de convite com passkey saem; voltam na Fase C, com
- *     o convite por link;
+ *   - o convite nao e mais um codigo: e um link com as credenciais,
+ *     montado na tela. Aqui so se confere a marca de "pendente";
  *   - transferir a administracao nao pede mais passkey (nao ha
  *     servidor para conferir a assinatura).
  * ===============================================================
@@ -1298,10 +1298,9 @@ teste('marcacao de uso invalida cai no padrao do tipo', async () => {
 
 // ---- Perfis ----
 
-let conviteDaTerceira;
 let terceiraId;
 
-teste('admin cria perfil e recebe um convite', async () => {
+teste('admin cria perfil, que nasce com convite pendente', async () => {
   const { status, dados } = await chamar('/api/perfis', {
     metodo: 'POST',
     perfil: admin,
@@ -1312,23 +1311,30 @@ teste('admin cria perfil e recebe um convite', async () => {
   conferirIgual(dados.item.nome, 'Terceira pessoa', 'nome');
   // Perfil novo nunca nasce administrador.
   conferirIgual(dados.item.papel, 'membro', 'papel');
-  conferir(dados.convite?.codigo?.length >= 12, 'deveria ter vindo um codigo de convite');
+  conferirIgual(dados.item.convite_pendente, true, 'convite pendente');
 
-  conviteDaTerceira = dados.convite.codigo;
   terceiraId = dados.item.id;
 });
 
-teste('o codigo do convite nao fica gravado em texto', async () => {
-  // O que fica no arquivo e o hash. Conferimos indiretamente: o
-  // resumo do perfil so diz que ha convite pendente, sem o codigo.
-  const { dados } = await chamar('/api/dados', { perfil: admin });
-  const terceira = dados.perfis.find((p) => p.id === terceiraId);
+teste('o convite pendente some quando a pessoa entra', async () => {
+  const terceira = { id: terceiraId, repositorio: admin.repositorio };
+  const { status } = await chamar('/api/eu/entrou', { metodo: 'POST', perfil: terceira });
+  conferirIgual(status, 200, 'status');
 
-  conferirIgual(terceira.convite_pendente, true, 'convite pendente');
-  conferir(!JSON.stringify(terceira).includes(conviteDaTerceira), 'o codigo nao deveria aparecer');
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const depois = dados.perfis.find((p) => p.id === terceiraId);
+  conferirIgual(depois.convite_pendente, false, 'convite pendente');
 });
 
+teste('qualquer um gera convite para outro aparelho seu', async () => {
+  const { status, dados } = await chamar(`/api/perfis/${membro.id}/convite`, {
+    metodo: 'POST',
+    perfil: membro,
+  });
 
+  conferirIgual(status, 201, 'status');
+  conferirIgual(dados.item.convite_pendente, true, 'convite pendente');
+});
 
 teste('membro nao gera convite', async () => {
   const { status } = await chamar(`/api/perfis/${terceiraId}/convite`, {

@@ -2,35 +2,56 @@
  * ===============================================================
  * Estado da sessao
  *
- * Uma unica fonte de verdade sobre quem esta usando o app e em
- * que tela ele deve estar. Os componentes so leem daqui e chamam
- * as acoes; nenhum deles fala direto com a API de autenticacao.
+ * Uma unica fonte de verdade sobre a que grupo este aparelho
+ * pertence e em que tela ele deve estar. Os estados:
  *
- * Os quatro estados possiveis:
+ *   carregando     abrindo os dados no GitHub
+ *   boas-vindas    aparelho sem grupo: criar, convite ou recuperar
+ *   guardar-chave  grupo recem-criado; mostra a chave para guardar
+ *   convite        mostra o grupo de um convite e pede confirmacao
+ *   logado         tudo certo
+ *   falha          nao deu para abrir os dados (internet, chave...)
  *
- *   carregando       ainda perguntando ao servidor
- *   primeiro-acesso  servidor vazio, precisa criar o grupo
- *   deslogado        ja configurado, falta entrar
- *   logado           tudo certo
- *   falha            nao deu para falar com o servidor
+ * Nao existe mais "entrar" e "sair" a cada uso: sem servidor, nao
+ * ha sessao que expire. O aparelho entra no grupo uma vez, e fica.
  * ===============================================================
  */
 
 import { create } from 'zustand';
 
-import { ErroDaApi, definirServidor, pedir } from '../lib/api.js';
-import { criarPasskey, usarPasskey } from '../lib/passkey.js';
-import { abrirServidor } from '../servidor/conectar.js';
+import { definirServidor, pedir, servidorAtual } from '../lib/api.js';
+import {
+  conviteNoEndereco,
+  criarGrupo as criarGrupoNoGitHub,
+  espiarGrupo,
+  limparEndereco,
+  testarTokenNovo,
+} from '../servidor/acesso.js';
+import {
+  abrirServidor,
+  esquecerAparelho,
+  fecharServidor,
+  guardarAparelho,
+  lerAparelho,
+} from '../servidor/conectar.js';
 import { CORES_DE_AVATAR } from '../servidor/modelo.js';
 import { useDados } from './dados.js';
 
+const FORA = { perfil: null, grupo: null, perfis: [] };
+
 export const useSessao = create((definir, obter) => ({
   estado: 'carregando',
-  perfil: null,
-  grupo: null,
-  perfis: [],
-  passkeys: [],
-  coresDisponiveis: [],
+  ...FORA,
+  coresDisponiveis: CORES_DE_AVATAR,
+
+  /** A chave recem-criada, enquanto a tela de guardar estiver aberta. */
+  chaveNova: null,
+
+  /**
+   * O convite em analise: credenciais, de quem e, e o que o grupo
+   * tem (nome e pessoas), para a tela pedir confirmacao.
+   */
+  convite: null,
 
   /** Alguma acao esta em andamento (trava os botoes). */
   ocupado: false,
@@ -44,17 +65,21 @@ export const useSessao = create((definir, obter) => ({
   /**
    * Descobre em que pe estamos. Chamado assim que o app abre.
    *
-   * Perguntar "quem sou eu" antes de qualquer outra coisa e o que
-   * faz a sessao sobreviver a um F5.
+   * Um convite no endereco tem prioridade: quem tocou num link de
+   * convite quer entrar naquele grupo, mesmo que o aparelho ja
+   * esteja em outro.
    */
   async iniciar() {
+    const doEndereco = conviteNoEndereco();
+    limparEndereco();
+
+    if (doEndereco) {
+      await obter().analisarConvite(doEndereco);
+      return;
+    }
+
     definir({ estado: 'carregando', erro: null });
 
-    /**
-     * Primeiro, abrir os dados deste aparelho no GitHub. E aqui que
-     * aparecem os problemas de verdade: sem internet, chave de
-     * acesso vencida, chave de criptografia errada.
-     */
     let motor;
     try {
       motor = await abrirServidor();
@@ -66,45 +91,21 @@ export const useSessao = create((definir, obter) => ({
     definirServidor(motor);
 
     if (!motor) {
-      // Aparelho ainda nao ligado a nenhum grupo.
-      definir({ estado: 'primeiro-acesso', coresDisponiveis: CORES_DE_AVATAR, erro: null });
+      definir({ estado: 'boas-vindas', ...FORA, erro: null });
       return;
     }
 
     useDados.getState().ligar(motor);
 
     try {
-      const eu = await pedir('/api/eu');
-      definir({
-        estado: 'logado',
-        perfil: eu.perfil,
-        grupo: eu.grupo,
-        perfis: eu.perfis,
-        passkeys: eu.passkeys,
-        erro: null,
-      });
-      return;
+      await obter().recarregar();
     } catch (erro) {
-      // 401 nao e problema: so quer dizer que ninguem entrou ainda.
-      if (!(erro instanceof ErroDaApi) || erro.status !== 401) {
-        definir({ estado: 'falha', erro: erro.message });
-        return;
-      }
-    }
-
-    try {
-      const configuracao = await pedir('/api/configuracao/estado');
-      definir({
-        estado: configuracao.configurado ? 'deslogado' : 'primeiro-acesso',
-        coresDisponiveis: configuracao.coresDisponiveis ?? [],
-        erro: null,
-      });
-    } catch (erro) {
+      // 401: o perfil deste aparelho foi desativado por alguem.
       definir({ estado: 'falha', erro: erro.message });
     }
   },
 
-  /** Recarrega os dados de quem esta logado. */
+  /** Recarrega quem esta usando o aparelho. */
   async recarregar() {
     const eu = await pedir('/api/eu');
     definir({
@@ -112,39 +113,27 @@ export const useSessao = create((definir, obter) => ({
       perfil: eu.perfil,
       grupo: eu.grupo,
       perfis: eu.perfis,
-      passkeys: eu.passkeys,
       erro: null,
     });
   },
 
+  // -------------------------------------------------------------
+  // Criar o grupo
+  // -------------------------------------------------------------
+
   /**
-   * Primeiro acesso: cria o grupo, o perfil admin e cadastra a
-   * passkey. Os tres passos sao um so do ponto de vista de quem
-   * usa — se qualquer um falhar, da para tentar de novo sem
-   * duplicar nada.
+   * Prepara o repositorio e liga este aparelho a ele, como
+   * administrador. Em seguida mostra a chave para guardar.
    */
-  async cadastrar({ nomeGrupo, moeda, nomePerfil, cor }) {
+  async criarGrupo(dados) {
     definir({ ocupado: true, erro: null });
 
     try {
-      const { opcoes } = await pedir('/api/configuracao/inicial', {
-        metodo: 'POST',
-        corpo: {
-          grupo: { nome: nomeGrupo, moeda },
-          perfil: { nome: nomePerfil, cor },
-        },
-      });
-
-      // Aqui o navegador assume: aparece a janela do Windows Hello,
-      // do Face ID ou do gerenciador de senhas.
-      const resposta = await criarPasskey(opcoes);
-
-      await pedir('/api/auth/registro/verificar', {
-        metodo: 'POST',
-        corpo: { resposta },
-      });
-
-      await obter().recarregar();
+      const { configuracao, chave } = await criarGrupoNoGitHub(dados);
+      // Guarda ja: se o app fechar na tela da chave, o aparelho
+      // continua ligado ao grupo.
+      guardarAparelho(configuracao);
+      definir({ estado: 'guardar-chave', chaveNova: chave });
     } catch (erro) {
       definir({ erro: erro.message });
     } finally {
@@ -152,101 +141,130 @@ export const useSessao = create((definir, obter) => ({
     }
   },
 
-  /** Entrar com uma passkey ja cadastrada. */
-  async entrar() {
-    definir({ ocupado: true, erro: null });
-
-    try {
-      const { opcoes } = await pedir('/api/auth/login/opcoes', { metodo: 'POST' });
-      const resposta = await usarPasskey(opcoes);
-
-      await pedir('/api/auth/login/verificar', {
-        metodo: 'POST',
-        corpo: { resposta },
-      });
-
-      await obter().recarregar();
-    } catch (erro) {
-      definir({ erro: erro.message });
-    } finally {
-      definir({ ocupado: false });
-    }
+  /** A pessoa guardou a chave. Segue para o app. */
+  async concluirCriacao() {
+    definir({ chaveNova: null });
+    await obter().iniciar();
   },
+
+  // -------------------------------------------------------------
+  // Convite e recuperacao
+  // -------------------------------------------------------------
 
   /**
-   * Primeiro acesso de quem foi convidado.
+   * Abre o grupo de um convite (ou da recuperacao) para mostrar
+   * o nome e as pessoas, ANTES de ligar o aparelho a ele.
    *
-   * O código prova quem a pessoa é; a passkey passa a provar dali
-   * em diante. Sem este caminho, um perfil criado pelo admin
-   * ficaria existindo sem que ninguém conseguisse entrar nele.
+   * @param {{credenciais: object, perfilId?: string}} convite
+   *   Sem perfilId (recuperacao), a pessoa escolhe quem e.
+   * @returns {Promise<boolean>} se deu certo
    */
-  async entrarComConvite(codigo) {
+  async analisarConvite({ credenciais, perfilId = null }) {
     definir({ ocupado: true, erro: null });
 
     try {
-      const { opcoes } = await pedir('/api/auth/convite', {
-        metodo: 'POST',
-        corpo: { codigo: codigo.trim().toUpperCase() },
-      });
+      const { grupo, perfis } = await espiarGrupo(credenciais);
 
-      const resposta = await criarPasskey(opcoes);
+      if (perfilId && !perfis.some((p) => p.id === perfilId)) {
+        throw new Error(
+          'Este convite é de um perfil que não está mais ativo no grupo. Peça um convite novo.',
+        );
+      }
 
-      await pedir('/api/auth/registro/verificar', {
-        metodo: 'POST',
-        corpo: { resposta },
-      });
-
-      await obter().recarregar();
+      definir({ estado: 'convite', convite: { credenciais, perfilId, grupo, perfis } });
+      return true;
     } catch (erro) {
-      definir({ erro: erro.message });
+      // Volta para onde da para tentar de novo, com o motivo.
+      await voltar(definir, obter, erro.message);
+      return false;
     } finally {
       definir({ ocupado: false });
     }
   },
 
-  /** Cadastrar mais um aparelho no perfil de quem ja esta logado. */
-  async adicionarDispositivo(apelido) {
+  /**
+   * Confirma: este aparelho passa a ser de "perfilId" neste grupo.
+   * Se ja estava em outro grupo, sai dele.
+   */
+  async aceitarConvite(perfilId) {
+    const { convite } = obter();
+    if (!convite) return;
+
     definir({ ocupado: true, erro: null });
 
-    try {
-      const { opcoes } = await pedir('/api/auth/registro/opcoes', { metodo: 'POST' });
-      const resposta = await criarPasskey(opcoes);
+    desligarAtual();
+    guardarAparelho({ ...convite.credenciais, perfilId });
+    definir({ convite: null });
 
-      await pedir('/api/auth/registro/verificar', {
-        metodo: 'POST',
-        corpo: { resposta, apelido },
-      });
+    await obter().iniciar();
 
-      await obter().recarregar();
-    } catch (erro) {
-      definir({ erro: erro.message });
-    } finally {
-      definir({ ocupado: false });
+    if (obter().estado === 'logado') {
+      // Tira a marca de "convite pendente" da lista de pessoas.
+      // Sem internet, vai na fila e sai depois.
+      await pedir('/api/eu/entrou', { metodo: 'POST' }).catch(() => {});
     }
+
+    definir({ ocupado: false });
   },
 
-  async sair() {
-    definir({ ocupado: true, erro: null });
+  async cancelarConvite() {
+    definir({ convite: null });
+    await voltar(definir, obter, null);
+  },
 
-    try {
-      await pedir('/api/auth/sair', { metodo: 'POST' });
-    } catch {
-      // Mesmo se a chamada falhar, limpamos o estado local: do
-      // ponto de vista de quem clicou, "sair" tem que sair.
-    } finally {
-      definir({
-        estado: 'deslogado',
-        perfil: null,
-        grupo: null,
-        perfis: [],
-        passkeys: [],
-        ocupado: false,
-      });
+  /**
+   * Troca a chave de acesso do GitHub deste aparelho. So grava
+   * depois de conferir que a nova abre o grupo.
+   *
+   * @throws {Error} com a mensagem pronta, se a chave nova nao abrir
+   */
+  async trocarToken(token) {
+    const atual = lerAparelho();
+    const nova = await testarTokenNovo(atual, token);
 
-      // Limpa os dados financeiros da memória junto. Sem isto,
-      // trocar de perfil no mesmo navegador mostraria por um
-      // instante os números de quem saiu.
-      useDados.getState().esquecer();
-    }
+    desligarAtual();
+    guardarAparelho(nova);
+    await obter().iniciar();
+  },
+
+  // -------------------------------------------------------------
+  // Sair do grupo neste aparelho
+  // -------------------------------------------------------------
+
+  /**
+   * Desliga este aparelho do grupo. Para voltar, so com um convite
+   * novo ou com a chave. A tela avisa antes -- e avisa mais alto se
+   * houver alteracao que ainda nao chegou ao GitHub.
+   */
+  desconectar() {
+    desligarAtual();
+    esquecerAparelho();
+    definir({ estado: 'boas-vindas', ...FORA, convite: null, erro: null });
   },
 }));
+
+/**
+ * Volta de um convite que falhou ou foi cancelado.
+ *
+ * Se o aparelho ja tinha grupo, volta para ele -- abrindo-o, se o
+ * convite chegou pelo link antes de o grupo ter sido aberto.
+ */
+async function voltar(definir, obter, erro) {
+  if (servidorAtual()) {
+    definir({ estado: 'logado', erro });
+  } else if (lerAparelho()) {
+    await obter().iniciar();
+    if (erro) definir({ erro });
+  } else {
+    definir({ estado: 'boas-vindas', erro });
+  }
+}
+
+/** Para o motor atual e limpa os dados da memoria. */
+function desligarAtual() {
+  fecharServidor(servidorAtual());
+  definirServidor(null);
+  // Sem isto, trocar de grupo mostraria por um instante os numeros
+  // do grupo anterior.
+  useDados.getState().esquecer();
+}

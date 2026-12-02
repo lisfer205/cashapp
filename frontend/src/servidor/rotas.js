@@ -139,22 +139,16 @@ function resumoDePerfil(perfil, { incluirPermissoes = false } = {}) {
 }
 
 // ---------------------------------------------------------------
-// Convites (ate a Fase C trocar o codigo por um link)
+// Convites
+//
+// O convite e um link com as credenciais do grupo, montado na tela
+// (ver servidor/acesso.js) -- as rotas nem veem o token. Aqui fica
+// so a marca "convite pendente", para a lista de pessoas mostrar
+// quem ainda nao entrou. Ela some quando a pessoa entra.
 // ---------------------------------------------------------------
 
-const HORAS_DE_CONVITE = 72;
-const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-function gerarCodigoDeConvite() {
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  const letras = [...bytes].map((b) => ALFABETO[b % ALFABETO.length]);
-  return `${letras.slice(0, 4).join('')}-${letras.slice(4, 8).join('')}-${letras.slice(8, 12).join('')}`;
-}
-
-async function hashDoConvite(codigo) {
-  const bytes = new TextEncoder().encode(codigo.trim().toUpperCase());
-  const resumo = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return btoa(String.fromCharCode(...resumo));
+function marcarConvite(perfil, quemConvidou, agora) {
+  perfil.convite = { criado_em: agora, criado_por_perfil_id: quemConvidou.id };
 }
 
 // ---------------------------------------------------------------
@@ -667,7 +661,7 @@ escrever('PATCH', '/api/grupo', 'Dados do grupo', ({ modelo, perfilId, corpo }) 
   return { status: 200, dados: { item: { id: grupo.id, nome: grupo.nome, moeda: grupo.moeda } } };
 });
 
-escrever('POST', '/api/perfis', 'Novo perfil', async ({ modelo, perfilId, corpo: bruto, gerar }) => {
+escrever('POST', '/api/perfis', 'Novo perfil', ({ modelo, perfilId, corpo: bruto, gerar }) => {
   const { perfil: quemPediu } = exigirSessao(modelo, perfilId, { permissao: 'gerenciar_perfis' });
   const corpo = corpoObjeto(bruto);
   const dados = validarPerfil(corpo);
@@ -683,44 +677,39 @@ escrever('POST', '/api/perfis', 'Novo perfil', async ({ modelo, perfilId, corpo:
     { nome: dados.nome, avatarCor: dados.avatar_cor, papel: 'membro', permissoes },
     gerar,
   );
+  marcarConvite(novo, quemPediu, gerar.agora());
 
-  // O codigo precisa ser o MESMO em todas as repeticoes do pedido.
-  const codigo = gerar.extra('convite', gerarCodigoDeConvite);
-  novo.convite = await montarConvite(codigo, quemPediu.id, gerar.agora());
-
-  return {
-    status: 201,
-    dados: {
-      item: resumoDePerfil(novo, { incluirPermissoes: true }),
-      convite: { codigo, expira_em: novo.convite.expira_em, horas: HORAS_DE_CONVITE },
-    },
-  };
+  return { status: 201, dados: { item: resumoDePerfil(novo, { incluirPermissoes: true }) } };
 });
 
-escrever('POST', '/api/perfis/:id/convite', 'Novo convite', async ({ modelo, perfilId, parametros, gerar }) => {
-  const { perfil: quemPediu } = exigirSessao(modelo, perfilId, { permissao: 'gerenciar_perfis' });
+/**
+ * Marca que um convite foi gerado para alguem. Vale tambem para o
+ * proprio perfil: e o caminho para usar o app em outro aparelho.
+ */
+escrever('POST', '/api/perfis/:id/convite', 'Novo convite', ({ modelo, perfilId, parametros, gerar }) => {
+  const { perfil: quemPediu } = exigirSessao(modelo, perfilId);
   const perfil = acharOuFalhar(modelo.perfis, parametros.id, 'O perfil');
 
-  const codigo = gerar.extra('convite', gerarCodigoDeConvite);
-  perfil.convite = await montarConvite(codigo, quemPediu.id, gerar.agora());
+  // Convidar a si mesmo (outro aparelho seu) nao pede permissao;
+  // convidar outra pessoa, sim.
+  if (perfil.id !== quemPediu.id) {
+    exigirSessao(modelo, perfilId, { permissao: 'gerenciar_perfis' });
+  }
+  if (!perfil.ativo) {
+    throw new ErroHttp(400, 'Este perfil está desativado.', 'perfil_inativo');
+  }
 
-  return {
-    status: 201,
-    dados: {
-      item: resumoDePerfil(perfil),
-      convite: { codigo, expira_em: perfil.convite.expira_em, horas: HORAS_DE_CONVITE },
-    },
-  };
+  marcarConvite(perfil, quemPediu, gerar.agora());
+  return { status: 201, dados: { item: resumoDePerfil(perfil) } };
 });
 
-async function montarConvite(codigo, criadoPorPerfilId, agora) {
-  return {
-    hash: await hashDoConvite(codigo),
-    criado_em: agora,
-    expira_em: new Date(Date.parse(agora) + HORAS_DE_CONVITE * 3600_000).toISOString(),
-    criado_por_perfil_id: criadoPorPerfilId,
-  };
-}
+/** Um aparelho acabou de entrar no grupo por este perfil. */
+escrever('POST', '/api/eu/entrou', 'Novo aparelho conectado', ({ modelo, perfilId, gerar }) => {
+  const { perfil } = exigirSessao(modelo, perfilId);
+  perfil.convite = null;
+  perfil.ultimo_acesso_em = gerar.agora();
+  return { status: 200, dados: { item: resumoDePerfil(perfil) } };
+});
 
 escrever('PATCH', '/api/perfis/:id', 'Edição de perfil', ({ modelo, perfilId, corpo, parametros }) => {
   exigirSessao(modelo, perfilId, { permissao: 'gerenciar_perfis' });

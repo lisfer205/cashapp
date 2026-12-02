@@ -220,10 +220,8 @@ export const useDados = create((definir, obter) => ({
   },
 
   /**
-   * Cria o perfil e devolve o codigo de convite.
-   *
-   * O codigo aparece uma vez só: depois disso o servidor guarda
-   * apenas o hash. Se a pessoa perder, gera-se outro.
+   * Cria o perfil, ja marcado com "convite pendente". O link do
+   * convite e montado na tela (servidor/acesso.js).
    */
   async criarPerfil(dados) {
     return obter()._escrever(() => pedir('/api/perfis', { metodo: 'POST', corpo: dados }));

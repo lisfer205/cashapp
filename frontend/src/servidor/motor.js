@@ -44,6 +44,20 @@
  * lancamento ganhou o id X na tela, precisa continuar X no
  * GitHub. Cada pedido guarda os ids e a data que gerou na primeira
  * vez, e reaproveita nas seguintes (ver geradorDoPedido).
+ *
+ * ---------------------------------------------------------------
+ * O GITHUB GRAVOU, MAS A RESPOSTA SE PERDEU
+ *
+ * A internet cai no meio do envio, ou o app e fechado: o GitHub
+ * gravou, mas o aparelho nunca soube. Para ele, o pedido continua
+ * na fila -- e reenvia-lo daria lancamento repetido (a fila trava
+ * no id duplicado) ou, pior, aporte somado duas vezes, sem erro
+ * nenhum.
+ *
+ * Por isso cada envio anota no proprio repositorio os ids dos
+ * pedidos que levou (a colecao "envios"). Pedido que ja esta
+ * anotado la chegou: sai da fila sem ser refeito. As anotacoes
+ * duram 30 dias, tempo de sobra para qualquer aparelho voltar.
  * ===============================================================
  */
 
@@ -51,6 +65,25 @@ import { ErroDaApi } from '../lib/erro.js';
 import { grupoDo, normalizarModelo, perfilPorId } from './modelo.js';
 import { ErroHttp } from './regras/erros.js';
 import { encontrarRota } from './rotas.js';
+
+/** Onde fica a lista de pedidos que ja chegaram ao GitHub. */
+const COLECAO_DE_ENVIOS = 'envios';
+const DIAS_DE_ANOTACAO = 30;
+
+/** Os ids de pedidos que o repositorio diz que ja recebeu. */
+function pedidosQueChegaram(modelo) {
+  return new Set((modelo?.[COLECAO_DE_ENVIOS] ?? []).map((anotacao) => anotacao.id));
+}
+
+/** Acrescenta as anotacoes deste envio e descarta as velhas. */
+function anotarEnvios(anteriores = [], pedidos) {
+  const agora = new Date();
+  const limite = new Date(agora.getTime() - DIAS_DE_ANOTACAO * 86_400_000).toISOString();
+  return [
+    ...anteriores.filter((anotacao) => anotacao.em >= limite),
+    ...pedidos.map((pedido) => ({ id: pedido.id, em: agora.toISOString() })),
+  ];
+}
 
 /** Esperas entre tentativas de envio que falharam, em ms. */
 const ESPERAS = [2_000, 5_000, 15_000, 30_000, 60_000];
@@ -192,6 +225,13 @@ export function criarMotor({
     recusados: [],
   };
 
+  /**
+   * Como foi a ultima conversa com o GitHub para LER: se falhou,
+   * a tela mostra os dados como "de tal hora". Erro definitivo de
+   * leitura (chave recusada...) aparece como o de envio.
+   */
+  const leitura = { falhou: false, erro: null };
+
   let tentativasSeguidas = 0;
   let agendamento = null;
   /** Promessa do envio em andamento, para quem precisa esperar. */
@@ -229,6 +269,11 @@ export function criarMotor({
   /** Refaz o visivel: confirmado + cada pedido da fila. */
   function recalcular() {
     return emFila(async () => {
+      // Pedido que o GitHub ja recebeu (a resposta e que se perdeu)
+      // sai da fila: refaze-lo duplicaria o que ja esta la.
+      const chegaram = pedidosQueChegaram(confirmado);
+      pendentes = pendentes.filter((pedido) => !chegaram.has(pedido.id));
+
       let modelo = confirmado;
 
       for (const pedido of pendentes) {
@@ -274,6 +319,23 @@ export function criarMotor({
      * @throws {ErroDaApi} se o repositorio nao estiver preparado
      */
     async iniciar() {
+      // Com copia no aparelho: abre NA HORA com ela, e pergunta ao
+      // GitHub em segundo plano. E o que faz o app abrir sem
+      // internet -- e rapido com internet.
+      const daCopia = await armazem.abrirCopia?.();
+
+      if (daCopia) {
+        definirConfirmado(daCopia.modelo);
+        pendentes = fila.ler();
+        leitura.falhou = true; // ate o GitHub responder
+        await recalcular();
+
+        motor.atualizar().finally(() => {
+          if (pendentes.length > 0) agendarEnvio(0);
+        });
+        return;
+      }
+
       const { preparado, modelo } = await armazem.carregar();
 
       if (!preparado) {
@@ -400,12 +462,18 @@ export function criarMotor({
 
         try {
           const recusados = await armazem.alterar(async (modelo) => {
+            const chegaram = pedidosQueChegaram(modelo);
             let atual = normalizarModelo(modelo);
             const recusadosDestaVez = [];
+            const aplicados = [];
 
             for (const pedido of lote) {
+              // Chegou numa tentativa anterior cuja resposta se perdeu.
+              if (chegaram.has(pedido.id)) continue;
+
               try {
                 ({ modelo: atual } = await aplicar(pedido, atual));
+                aplicados.push(pedido);
               } catch (erro) {
                 recusadosDestaVez.push({
                   id: pedido.id,
@@ -417,6 +485,9 @@ export function criarMotor({
             }
 
             Object.assign(modelo, atual);
+            if (aplicados.length > 0) {
+              modelo[COLECAO_DE_ENVIOS] = anotarEnvios(modelo[COLECAO_DE_ENVIOS], aplicados);
+            }
             return recusadosDestaVez;
           }, mensagemDoCommit(lote));
 
@@ -429,6 +500,8 @@ export function criarMotor({
           envio.recusados.push(...recusados);
           envio.erro = null;
           tentativasSeguidas = 0;
+          leitura.falhou = false;
+          leitura.erro = null;
 
           definirConfirmado(armazem.instantaneo());
           await recalcular();
@@ -462,15 +535,29 @@ export function criarMotor({
      * @returns {Promise<boolean>} se conseguiu falar com o GitHub
      */
     async atualizar() {
+      const tinhaProblema = leitura.falhou || leitura.erro;
+
       try {
         const { preparado, modelo } = await armazem.carregar();
-        if (!preparado) return false;
+        if (!preparado) {
+          throw new ErroDaApi('Os dados do repositório foram apagados por fora do app.', {
+            codigo: 'nao_preparado',
+          });
+        }
         definirConfirmado(modelo);
+        leitura.falhou = false;
+        leitura.erro = null;
         await recalcular();
+        if (tinhaProblema) avisar('envio');
         return true;
-      } catch {
-        // Sem internet, segue com o que ja tem. O envio, se houver
-        // fila, e quem mostra o problema.
+      } catch (erro) {
+        // Sem internet: segue com o que ja tem, marcado como "de tal
+        // hora". Chave recusada e afins: aviso no topo.
+        leitura.falhou = true;
+        leitura.erro = ERROS_DEFINITIVOS.has(erro.codigo)
+          ? { mensagem: erro.message, codigo: erro.codigo, definitivo: true }
+          : null;
+        avisar('envio');
         return false;
       }
     },
@@ -480,10 +567,13 @@ export function criarMotor({
      * definitivo (depois que a pessoa arrumou a causa, ou quando a
      * internet volta).
      */
-    tentarDeNovo() {
+    async tentarDeNovo() {
+      const erroDeLeitura = leitura.erro;
       envio.erro = null;
+      leitura.erro = null;
       tentativasSeguidas = 0;
       avisar('envio');
+      if (erroDeLeitura) await motor.atualizar();
       return motor.enviar();
     },
 
@@ -495,11 +585,16 @@ export function criarMotor({
 
     /** Como esta o envio, para a tela mostrar. */
     estado() {
+      const erro = envio.erro ?? leitura.erro;
       return {
         pendentes: pendentes.length,
         enviando: envio.enviando,
-        erro: envio.erro ? { ...envio.erro } : null,
+        erro: erro ? { ...erro } : null,
         recusados: envio.recusados.map((r) => ({ ...r })),
+        /** Os dados na tela podem estar velhos: o GitHub nao respondeu. */
+        desatualizado: leitura.falhou,
+        /** A ultima vez que o GitHub respondeu (ISO), ou null. */
+        contato: armazem.ultimoContato?.() ?? null,
       };
     },
 

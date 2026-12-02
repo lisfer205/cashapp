@@ -12,11 +12,16 @@ Como usar o Cashapp no dia a dia, sem precisar entender nada de técnico.
 
 Pronto. Não tem senha, e não precisa entrar de novo a cada uso: o aparelho fica no grupo.
 
-**Deixe o app na tela inicial**, para abrir como qualquer outro app:
+**Instale o app**, para abrir como qualquer outro, com ícone próprio e até sem internet:
 
-- **Android (Chrome):** menu **⋮** → **Adicionar à tela inicial**.
+- **Android (Chrome):** no app, toque em **Mais → 📲 Instalar o app neste aparelho**. Se o
+  botão não aparecer, use o menu do Chrome **⋮ → Instalar app**.
 - **iPhone (Safari):** botão **Compartilhar** (o quadrado com a seta) → **Adicionar à Tela de
   Início**.
+
+> Já tinha criado um atalho com **"Adicionar à tela inicial"** antes de o app ser
+> instalável? Esse atalho continua abrindo no navegador. Apague o atalho e instale como
+> acima. Você não precisa entrar de novo.
 
 > 📱 **No iPhone**, o ícone da tela inicial às vezes abre na tela de boas-vindas, como se
 > você nunca tivesse entrado. É coisa do iPhone, que separa o ícone do Safari. Toque em
@@ -51,11 +56,26 @@ Avisos que pedem a sua atenção aparecem no topo:
 - **"Uma alteração não pôde ser salva."** Alguém mudou os mesmos dados enquanto a sua
   alteração esperava para ser enviada, por exemplo apagou a categoria que você usou. O aviso
   diz o motivo. Confira e faça de novo, se ainda fizer sentido.
-- **"O envio parou."** O app não consegue mais falar com o GitHub (veja *Problemas* abaixo).
-  O que você salvou **não se perde**: fica guardado no aparelho até o problema ser resolvido.
+- **"O envio parou"** ou **"Não foi possível falar com o GitHub".** O app não consegue mais
+  falar com o GitHub (veja *Problemas* abaixo). O que você salvou **não se perde**: fica
+  guardado no aparelho até o problema ser resolvido.
 
 O que outra pessoa lançou aparece para você quando você volta para o app, ou em até um
 minuto com ele aberto.
+
+### Sem internet
+
+O app abre mesmo assim, com os dados da última vez que conversou com o GitHub. No canto
+aparece **⏸ Sem internet · dados de 14:32**. Pode lançar normalmente: os lançamentos ficam
+aguardando e saem sozinhos quando a internet voltar.
+
+A primeira vez num aparelho precisa de internet, porque é quando o app é baixado.
+
+### Versão nova do app
+
+Quando sai uma versão nova, aparece no topo **"Nova versão do Cashapp · Atualizar agora"**.
+Toque quando estiver à vontade: o app recarrega em um segundo, e nada se perde (nem o que
+estiver aguardando envio).
 
 ---
 

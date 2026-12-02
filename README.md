@@ -33,6 +33,8 @@ consegue ler. Sem telemetria, sem analytics, sem CDN: o app só conversa com a A
 - **Salvar na hora, enviar depois.** A tela mostra o resultado imediatamente. A alteração vai
   para uma fila no aparelho, e a fila segue para o GitHub em segundo plano. Sem internet, ela
   espera e tenta de novo sozinha.
+- **Abre sem internet.** O app se instala no celular (PWA) e guarda uma cópia cifrada dos
+  dados no aparelho. Abre na hora com ela e confere o GitHub em segundo plano.
 - **Duas pessoas gravando ao mesmo tempo** não se atropelam. O GitHub recusa a segunda
   gravação, e o app refaz a operação sobre a versão nova.
 - **O histórico do Git é o backup.** Toda alteração é um commit, e dá para voltar a qualquer
@@ -53,6 +55,9 @@ Os detalhes, com o porquê de cada escolha, estão em [`docs/ONDE-PARAMOS.md`](d
 - O aparelho guarda o token e a chave no navegador. A proteção é o bloqueio de tela do
   celular, e uma política de segurança de conteúdo que só deixa rodar o JavaScript do próprio
   app.
+- Todo site do GitHub Pages de uma conta divide o mesmo endereço (`usuario.github.io`) e,
+  com ele, o armazenamento do navegador. **Não publique outros sites no Pages da mesma
+  conta**: eles poderiam ler o token e a chave.
 
 ---
 
@@ -188,6 +193,6 @@ O briefing fica como está, registrando o que foi pedido.
 |---|---|
 | 0 a 4 — Esqueleto, cálculos, telas | ✅ |
 | A a D — Dados cifrados no GitHub, servidor no navegador, convites, publicação | ✅ |
-| 5 — PWA (instalável, abre sem internet) | ⬜ |
+| 5 — PWA (instalável, abre sem internet) | ✅ |
 | 6 — APK Android | ⬜ |
 | 7 — Documentação final | ⬜ |

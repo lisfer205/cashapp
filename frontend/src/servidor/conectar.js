@@ -24,6 +24,7 @@
 
 import { criarArmazem } from '../nuvem/armazem.js';
 import { importarChave } from '../nuvem/cifra.js';
+import { copiaNoAparelho } from '../nuvem/copia.js';
 import { criarClienteGitHub } from '../nuvem/github.js';
 import { criarGitHubFalso } from '../nuvem/github-falso.js';
 import { criarMotor, filaNoAparelho } from './motor.js';
@@ -52,13 +53,24 @@ export function guardarAparelho(configuracao) {
   localStorage.setItem(CHAVE_DO_APARELHO, JSON.stringify(configuracao));
 }
 
+/**
+ * Desliga o aparelho do grupo. A copia dos dados sai junto (e
+ * cifrada, mas sem motivo para ficar). A fila de envio fica: ela
+ * sai quando o aparelho voltar ao mesmo grupo.
+ */
 export function esquecerAparelho() {
+  const configuracao = lerAparelho();
   localStorage.removeItem(CHAVE_DO_APARELHO);
+  if (configuracao) copiaNoAparelho(nomeDoRepositorio(configuracao))?.apagar();
+}
+
+function nomeDoRepositorio(configuracao) {
+  return `${configuracao.dono}/${configuracao.repositorio}`;
 }
 
 /** A fila de envio de um repositorio (uma por repositorio). */
 function chaveDaFila(configuracao) {
-  return `cashapp:fila:${configuracao.dono}/${configuracao.repositorio}`;
+  return `cashapp:fila:${nomeDoRepositorio(configuracao)}`;
 }
 
 // ---------------------------------------------------------------
@@ -103,6 +115,7 @@ function gitHubSimulado() {
 /** Apaga o GitHub simulado deste navegador (so desenvolvimento). */
 export function zerarGitHubSimulado() {
   localStorage.removeItem(CHAVE_DO_GITHUB_SIMULADO);
+  copiaNoAparelho('local/teste')?.apagar();
   simulado = null;
 }
 
@@ -135,6 +148,7 @@ function ligarGatilhos(motor) {
     if (document.visibilityState === 'visible') motor.atualizar();
   };
   const internetVoltou = () => {
+    motor.atualizar();
     motor.tentarDeNovo();
   };
 
@@ -173,6 +187,8 @@ export async function abrirServidor() {
     armazem: criarArmazem({
       github: clienteDoGitHub(configuracao),
       chave: await importarChave(configuracao.chave),
+      // Para abrir sem internet (ver nuvem/copia.js).
+      copia: copiaNoAparelho(nomeDoRepositorio(configuracao)),
     }),
     perfilId: configuracao.perfilId,
     // Uma fila por repositorio: trocar de grupo nunca manda um

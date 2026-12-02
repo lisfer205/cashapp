@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ErroDaApi } from '../lib/erro.js';
 import { criarArmazem } from '../nuvem/armazem.js';
 import { gerarChave, importarChave } from '../nuvem/cifra.js';
+import { copiaEmMemoria } from '../nuvem/copia.js';
 import { criarGitHubFalso } from '../nuvem/github-falso.js';
 import { criarPerfil, geradorSimples, modeloInicial, normalizarModelo } from './modelo.js';
 import { criarMotor, filaEmMemoria, filaNoAparelho } from './motor.js';
@@ -22,6 +23,13 @@ function githubInstavel(falso) {
       }
       if (controle.falha === 'token') {
         throw new ErroDaApi('O GitHub recusou a chave de acesso.', { codigo: 'token_invalido', status: 401 });
+      }
+      if (controle.falha === 'resposta_perdida' && nome === 'gravar') {
+        // O GitHub GRAVA, mas a resposta nunca chega: a internet
+        // caiu no meio, ou o app foi fechado.
+        await falso.gravar(...args);
+        controle.falha = null;
+        throw new ErroDaApi('Sem conexão com o GitHub.', { codigo: 'sem_conexao' });
       }
       return falso[nome](...args);
     };
@@ -53,12 +61,13 @@ async function cenario() {
   const categoria = modelo.categorias.find((c) => c.tipo === 'despesa');
 
   /** Abre um "aparelho" de alguem. */
-  async function aparelho(perfil, { fila = filaEmMemoria() } = {}) {
+  async function aparelho(perfil, { fila = filaEmMemoria(), copia = null, falha = null } = {}) {
     const { github, controle } = githubInstavel(falso);
+    controle.falha = falha;
     const agendados = [];
 
     const motor = criarMotor({
-      armazem: criarArmazem({ github, chave }),
+      armazem: criarArmazem({ github, chave, copia }),
       perfilId: perfil.id,
       fila,
       // O tempo e nosso: nada roda sozinho, so anotamos o que
@@ -494,5 +503,118 @@ describe('abrir o app', () => {
 
     await celularDoBeto.atualizar();
     await expect(celularDoBeto.pedir('/api/dados')).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe('o GitHub gravou, mas a resposta se perdeu', () => {
+  it('o lançamento não é gravado duas vezes, e a fila não trava', async () => {
+    const { admin, aparelho, gasto, noGitHub } = await cenario();
+    const { motor, controle } = await aparelho(admin);
+
+    await motor.pedir('/api/lancamentos', { metodo: 'POST', corpo: gasto(admin, 'Padaria') });
+    controle.falha = 'resposta_perdida';
+    await motor.enviar();
+
+    // Para o aparelho, nao foi: continua na fila.
+    expect(motor.estado().pendentes).toBe(1);
+
+    await motor.tentarDeNovo();
+
+    expect(motor.estado()).toMatchObject({ pendentes: 0, erro: null, recusados: [] });
+    expect(descricoes(await noGitHub())).toEqual(['Padaria']);
+    expect(descricoes(await motor.pedir('/api/dados'))).toEqual(['Padaria']);
+  });
+
+  it('o aporte não soma em dobro', async () => {
+    const { admin, aparelho, noGitHub } = await cenario();
+    const { motor, controle } = await aparelho(admin);
+
+    const { item: meta } = await motor.pedir('/api/metas', {
+      metodo: 'POST',
+      corpo: { nome: 'Viagem', valor_alvo: 500000, perfis_participantes: 'todos' },
+    });
+    await motor.enviar();
+
+    await motor.pedir(`/api/metas/${meta.id}/aportes`, {
+      metodo: 'POST',
+      corpo: { data: '2026-08-25', valor: 50000, perfil_id: admin.id },
+    });
+    controle.falha = 'resposta_perdida';
+    await motor.enviar();
+    await motor.tentarDeNovo();
+
+    const noRepositorio = (await noGitHub()).metas.find((m) => m.id === meta.id);
+    expect(noRepositorio.valor_acumulado).toBe(50000);
+    expect(noRepositorio.historico_aportes).toHaveLength(1);
+    expect(motor.estado().pendentes).toBe(0);
+  });
+});
+
+describe('abrir sem internet (cópia no aparelho)', () => {
+  it('abre com os dados da última vez, marcados como desatualizados', async () => {
+    const { admin, aparelho, gasto } = await cenario();
+    const copia = copiaEmMemoria();
+
+    // Ontem, com internet.
+    const ontem = await aparelho(admin, { copia });
+    await ontem.motor.pedir('/api/lancamentos', { metodo: 'POST', corpo: gasto(admin, 'Padaria') });
+    await ontem.motor.enviar();
+
+    // Hoje, sem internet.
+    const { motor } = await aparelho(admin, { copia, falha: 'sem_internet' });
+
+    expect(descricoes(await motor.pedir('/api/dados'))).toEqual(['Padaria']);
+    await vi.waitFor(() => expect(motor.estado().desatualizado).toBe(true));
+    expect(motor.estado().contato).toMatch(/^\d{4}-/);
+    // Sem internet nao e erro que pede acao.
+    expect(motor.estado().erro).toBeNull();
+  });
+
+  it('lança offline; quando a internet volta, chega ao GitHub e deixa de estar desatualizado', async () => {
+    const { admin, aparelho, gasto, noGitHub } = await cenario();
+    const copia = copiaEmMemoria();
+    await aparelho(admin, { copia });
+
+    const { motor, controle } = await aparelho(admin, { copia, falha: 'sem_internet' });
+    await motor.pedir('/api/lancamentos', { metodo: 'POST', corpo: gasto(admin, 'Feira offline') });
+    await motor.enviar();
+    expect(motor.estado().pendentes).toBe(1);
+
+    controle.falha = null;
+    await motor.tentarDeNovo();
+
+    expect(motor.estado()).toMatchObject({ pendentes: 0, desatualizado: false, erro: null });
+    expect(descricoes(await noGitHub())).toEqual(['Feira offline']);
+  });
+
+  it('com internet, a cópia abre na hora e as novidades chegam logo depois', async () => {
+    const { admin, beto, aparelho, gasto } = await cenario();
+    const copia = copiaEmMemoria();
+    await aparelho(admin, { copia });
+
+    // Beto lança enquanto o app da Ana esta fechado.
+    const doBeto = await aparelho(beto);
+    await doBeto.motor.pedir('/api/lancamentos', { metodo: 'POST', corpo: gasto(beto, 'Do Beto') });
+    await doBeto.motor.enviar();
+
+    const { motor } = await aparelho(admin, { copia });
+
+    await vi.waitFor(async () => {
+      expect(descricoes(await motor.pedir('/api/dados'))).toEqual(['Do Beto']);
+      expect(motor.estado().desatualizado).toBe(false);
+    });
+  });
+
+  it('chave de acesso recusada com a cópia aberta: aviso que pede ação, e "tentar de novo" relê', async () => {
+    const { admin, aparelho } = await cenario();
+    const copia = copiaEmMemoria();
+    await aparelho(admin, { copia });
+
+    const { motor, controle } = await aparelho(admin, { copia, falha: 'token' });
+    await vi.waitFor(() => expect(motor.estado().erro).toMatchObject({ codigo: 'token_invalido', definitivo: true }));
+
+    controle.falha = null;
+    await motor.tentarDeNovo();
+    expect(motor.estado()).toMatchObject({ erro: null, desatualizado: false });
   });
 });

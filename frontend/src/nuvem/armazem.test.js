@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { criarArmazem } from './armazem.js';
 import { gerarChave, importarChave } from './cifra.js';
+import { copiaEmMemoria } from './copia.js';
 import { criarGitHubFalso } from './github-falso.js';
 
 /** Um lancamento minimo: o armazem so exige id. */
@@ -365,5 +366,103 @@ describe('leitura econômica', () => {
 
     expect(github.chamadas.lerArquivo).toBe(baixados + 1);
     expect(modelo.lancamentos).toHaveLength(2);
+  });
+});
+
+describe('a cópia no aparelho (abrir sem internet)', () => {
+  /** Um GitHub sem internet: toda chamada falha. */
+  const semInternet = new Proxy(
+    {},
+    {
+      get: () => async () => {
+        throw Object.assign(new Error('Sem conexão com o GitHub.'), { codigo: 'sem_conexao' });
+      },
+    },
+  );
+
+  it('depois de ler, a cópia guarda os arquivos cifrados — nada legível', async () => {
+    const { github, chave } = await cenario();
+    const copia = copiaEmMemoria();
+
+    await criarArmazem({ github, chave, copia }).carregar();
+
+    const guardado = JSON.stringify(copia.espiar());
+    expect(guardado).toContain('dados/lancamentos/2026.json');
+    expect(guardado).not.toContain('Mercado');
+    expect(guardado).not.toContain('Ana');
+  });
+
+  it('sem internet, abre pela cópia com os mesmos dados', async () => {
+    const { github, chave } = await cenario();
+    const copia = copiaEmMemoria();
+    const { modelo: online } = await criarArmazem({ github, chave, copia }).carregar();
+
+    const offline = await criarArmazem({ github: semInternet, chave, copia }).abrirCopia();
+
+    expect(offline.modelo).toEqual(online);
+    expect(offline.quando).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('o que foi gravado vai para a cópia', async () => {
+    const { github, chave } = await cenario();
+    const copia = copiaEmMemoria();
+
+    await criarArmazem({ github, chave, copia }).alterar((m) => {
+      m.lancamentos.push(lancamento('l2', '2026-08-21', 'Farmácia'));
+    }, 'teste');
+
+    const { modelo } = await criarArmazem({ github: semInternet, chave, copia }).abrirCopia();
+    expect(modelo.lancamentos.map((l) => l.descricao)).toEqual(['Mercado do mês', 'Farmácia']);
+  });
+
+  it('abrir pela cópia e depois conferir o GitHub sem novidade: uma consulta só', async () => {
+    const { github, chave } = await cenario();
+    const copia = copiaEmMemoria();
+    await criarArmazem({ github, chave, copia }).carregar();
+
+    const armazem = criarArmazem({ github, chave, copia });
+    await armazem.abrirCopia();
+    const antes = { ...github.chamadas };
+    await armazem.carregar();
+
+    expect(github.chamadas.lerPonta - antes.lerPonta).toBe(1);
+    expect(github.chamadas.listarArquivos - antes.listarArquivos).toBe(0);
+    expect(github.chamadas.lerArquivo - antes.lerArquivo).toBe(0);
+  });
+
+  it('cópia desatualizada: a gravação dá conflito, relê, e nada se perde', async () => {
+    const { github, chave, aparelho } = await cenario();
+    const copia = copiaEmMemoria();
+    await criarArmazem({ github, chave, copia }).carregar();
+
+    // Outra pessoa grava depois que a cópia foi feita.
+    await aparelho().alterar((m) => {
+      m.lancamentos.push(lancamento('l2', '2026-08-21', 'De outra pessoa'));
+    }, 'outra');
+
+    const armazem = criarArmazem({ github, chave, copia });
+    await armazem.abrirCopia();
+    await armazem.alterar((m) => {
+      m.lancamentos.push(lancamento('l3', '2026-08-22', 'Minha'));
+    }, 'minha');
+
+    const { modelo } = await aparelho().carregar();
+    expect(modelo.lancamentos.map((l) => l.descricao)).toEqual(['Mercado do mês', 'De outra pessoa', 'Minha']);
+  });
+
+  it('cópia que esta chave não abre é descartada', async () => {
+    const { github, chave } = await cenario();
+    const copia = copiaEmMemoria();
+    await criarArmazem({ github, chave, copia }).carregar();
+
+    const outraChave = await importarChave(gerarChave());
+    expect(await criarArmazem({ github: semInternet, chave: outraChave, copia }).abrirCopia()).toBeNull();
+    expect(copia.espiar()).toBeNull();
+  });
+
+  it('sem cópia, abrirCopia devolve null', async () => {
+    const { chave } = await cenario();
+    expect(await criarArmazem({ github: semInternet, chave, copia: copiaEmMemoria() }).abrirCopia()).toBeNull();
+    expect(await criarArmazem({ github: semInternet, chave }).abrirCopia()).toBeNull();
   });
 });

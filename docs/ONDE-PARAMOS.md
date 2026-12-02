@@ -24,11 +24,11 @@ removido e continua no histórico do Git.
 | **B — Servidor dentro do navegador** | ✅ |
 | **C — Entrada: primeiro acesso e convite por link** | ✅ |
 | **D — Publicar no GitHub Pages; remover `api/`, Docker e nginx** | ✅ |
-| 5 — PWA (instalável, offline) | ⬜ próxima |
-| 6 — APK Android (Capacitor) | ⬜ |
+| 5 — PWA (instalável, offline) | ✅ |
+| 6 — APK Android (Capacitor) | ⬜ talvez desnecessária: o PWA já instala |
 | 7 — Documentação final | ⬜ |
 
-**577 testes**, todos passando. Os 74 da API antiga viraram os
+**602 testes**, todos passando. Os 74 da API antiga viraram os
 testes de `servidor/servidor.test.js`.
 Build limpo.
 
@@ -116,6 +116,36 @@ sem novidades: ~0,7 s.
 
 **Teste contra o GitHub real:** `scripts/testar-github.mjs`, no
 repositório privado de teste `lisfer205/cashapp-teste`.
+
+### Abrir sem internet e instalar (Fase 5)
+
+- **Cópia no aparelho** (`nuvem/copia.js`, IndexedDB): os arquivos
+  de dados **como estão no GitHub, cifrados**, gravados depois de
+  cada leitura com novidade e de cada envio. Ao abrir, o motor
+  monta os dados pela cópia **na hora** e pergunta ao GitHub em
+  segundo plano. Sem novidade, isso custa uma consulta. Sem
+  internet, a tela mostra "Sem internet · dados de 14:32".
+- **Service worker** (`pwa/service-worker.js`, gerado no build com
+  a lista exata dos arquivos daquela versão): serve o app do
+  aparelho, com ou sem internet. Não toca na API do GitHub. Versão
+  nova é baixada e **espera** o toque em "Atualizar agora".
+- **Manifesto e ícones** (`public/`; os PNG saem de
+  `scripts/gerar-icones.py`): o Android oferece "Instalar app", e o
+  botão também aparece em Mais.
+- **Envio que chegou mas não respondeu.** Se a internet cai depois
+  de o GitHub gravar, o aparelho reenviaria: lançamento duplicado
+  (a fila travava no id repetido) ou **aporte somado em dobro**.
+  Cada envio agora anota no repositório os ids dos pedidos que
+  levou (coleção `envios`, 30 dias); pedido anotado sai da fila sem
+  ser refeito. Havia esse problema desde a Fase B; os testes o
+  reproduziam antes da correção.
+
+**Cuidado com o endereço:** todo site do GitHub Pages de uma conta
+mora no mesmo endereço (`usuario.github.io`), e o navegador
+compartilha o `localStorage` entre eles. Qualquer outro site
+publicado nessa conta poderia ler o token e a chave guardados pelo
+Cashapp. **Não publique outros sites no Pages da conta lisfer205**
+(ou mude o Cashapp para uma conta/organização só dele).
 
 ### Entrar no grupo (servidor/acesso.js)
 
@@ -255,16 +285,16 @@ publicado é esse teste.
 QR code no convite: ficou de fora para não trazer dependência; o
 link já funciona por mensagem.
 
-**Fase 5 — offline de verdade.** A fila já sobrevive a fechar o
-app, mas abrir o app sem internet ainda não funciona: falta guardar
-uma cópia dos dados no aparelho (IndexedDB) e o service worker.
+**Fase 6 — APK.** Com o PWA instalável, o APK serve só se
+quiserem algo que o navegador não dá (notificações no iPhone, por
+exemplo). Decidir antes de começar.
 
 ---
 
 ## Como retomar
 
 Abra o Claude Code dentro de `C:\dev\financas` e diga que quer
-continuar de onde parou (próxima: Fase 5), apontando este
+continuar de onde parou (Fases 0 a 5 e A a D prontas), apontando este
 arquivo. O essencial está
 aqui; o resto está no `README.md`, nos comentários do código e nas
 mensagens de commit — que explicam o *porquê*, não o *o quê*.

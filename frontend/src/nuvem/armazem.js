@@ -38,6 +38,15 @@
  *
  * Consequencia que vale lembrar: a funcao pode rodar mais de uma
  * vez. Ela deve so mexer no modelo, sem efeito fora dele.
+ *
+ * ---------------------------------------------------------------
+ * A COPIA NO APARELHO (opcional, ver copia.js)
+ *
+ * Depois de cada leitura com novidade e de cada gravacao, os
+ * arquivos -- cifrados, como estao no GitHub -- vao para a copia.
+ * abrirCopia() monta o modelo a partir dela, sem internet. A
+ * primeira gravacao depois disso parte da ponta da copia; se o
+ * GitHub tiver andado, da conflito e o caminho de sempre resolve.
  * ===============================================================
  */
 
@@ -46,6 +55,7 @@ import { ErroDeCifra, cifrar, decifrar } from './cifra.js';
 import { ErroDeConflito, shaDoBlob } from './github.js';
 
 const PASTA = 'dados/';
+const FORMATO_DA_COPIA = 1;
 const ARQUIVO_DO_COFRE = 'dados/cofre.json';
 const FORMATO = 1;
 
@@ -132,9 +142,10 @@ function criarFila() {
  * @param {{
  *   github: ReturnType<import('./github.js').criarClienteGitHub>,
  *   chave: CryptoKey,
+ *   copia?: ReturnType<import('./copia.js').copiaEmMemoria> | null,
  * }} opcoes
  */
-export function criarArmazem({ github, chave }) {
+export function criarArmazem({ github, chave, copia = null }) {
   const emFila = criarFila();
 
   /**
@@ -163,6 +174,20 @@ export function criarArmazem({ github, chave }) {
 
   /** O cofre ja foi conferido com esta chave? */
   let chaveConferida = false;
+
+  /** A ultima vez que o GitHub respondeu (ISO), ou null. */
+  let ultimoContato = null;
+
+  /** Manda o estado atual para a copia no aparelho. */
+  function guardarCopia() {
+    if (!copia || !ponta || !modelo) return;
+    copia.gravar({
+      formato: FORMATO_DA_COPIA,
+      ponta,
+      quando: ultimoContato,
+      arquivos: [...arquivos].map(([caminho, { sha, texto }]) => [caminho, sha, texto]),
+    });
+  }
 
   async function conferirChave(texto) {
     if (chaveConferida && texto === textoDoCofre) return;
@@ -195,12 +220,14 @@ export function criarArmazem({ github, chave }) {
    */
   async function sincronizar() {
     const novaPonta = await github.lerPonta();
+    ultimoContato = new Date().toISOString();
 
     if (!novaPonta) {
       ponta = null;
       arquivos = new Map();
       cifras = new Map();
       modelo = null;
+      copia?.apagar();
       return false;
     }
 
@@ -222,6 +249,19 @@ export function criarArmazem({ github, chave }) {
         }),
     );
 
+    const preparado = await montar(novaPonta, novosArquivos);
+    if (preparado) guardarCopia();
+    else copia?.apagar();
+    return preparado;
+  }
+
+  /**
+   * Abre os arquivos (vindos do GitHub ou da copia) e passa a
+   * considera-los o estado atual. So mexe no estado se tudo abrir.
+   *
+   * @returns {Promise<boolean>} se ha um grupo preparado
+   */
+  async function montar(novaPonta, novosArquivos) {
     const cofre = novosArquivos.get(ARQUIVO_DO_COFRE);
 
     if (!cofre) {
@@ -387,6 +427,8 @@ export function criarArmazem({ github, chave }) {
     cifras = novasCifras;
     modelo = novoModelo;
     if (comCofre) textoDoCofre = comCofre;
+    ultimoContato = new Date().toISOString();
+    guardarCopia();
     return true;
   }
 
@@ -399,6 +441,52 @@ export function criarArmazem({ github, chave }) {
      */
     instantaneo() {
       return modelo ? structuredClone(modelo) : null;
+    },
+
+    /** A ultima vez que o GitHub respondeu (ISO), ou null. */
+    ultimoContato() {
+      return ultimoContato;
+    },
+
+    /**
+     * Abre os dados pela copia guardada no aparelho, sem internet.
+     *
+     * Copia que nao abre (chave diferente, formato antigo, dado
+     * danificado) e descartada: o GitHub continua sendo a fonte.
+     *
+     * @returns {Promise<{modelo: object, quando: string|null} | null>}
+     *   null quando nao ha copia que sirva.
+     */
+    abrirCopia() {
+      return emFila(async () => {
+        if (!copia) return null;
+
+        const guardado = await copia.ler();
+        if (guardado?.formato !== FORMATO_DA_COPIA || !guardado.ponta) return null;
+
+        const novosArquivos = new Map(
+          guardado.arquivos.map(([caminho, sha, texto]) => [caminho, { sha, texto }]),
+        );
+
+        let preparado = false;
+        try {
+          preparado = await montar(guardado.ponta, novosArquivos);
+        } catch {
+          preparado = false;
+        }
+
+        if (!preparado) {
+          await copia.apagar();
+          return null;
+        }
+
+        // Os arquivos da copia valem como ja baixados: na proxima
+        // ida ao GitHub, so desce o que mudou.
+        for (const { sha, texto } of novosArquivos.values()) cacheDeArquivos.set(sha, texto);
+        ultimoContato = guardado.quando ?? null;
+
+        return { modelo: structuredClone(modelo), quando: ultimoContato };
+      });
     },
 
     /**

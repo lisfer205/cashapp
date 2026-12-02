@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 
 import FolhaDeLancamento from './FolhaDeLancamento.jsx';
-import { AvisosDeEnvio, SeloDeEnvio } from './IndicadorDeEnvio.jsx';
+import { AvisoDeAtualizacao, AvisosDeEnvio, SeloDeEnvio } from './IndicadorDeEnvio.jsx';
 import NavegacaoInferior from './NavegacaoInferior.jsx';
 
 export default function Layout() {
@@ -22,6 +22,7 @@ export default function Layout() {
       <NavegacaoInferior />
 
       <main className="app__conteudo">
+        <AvisoDeAtualizacao />
         <AvisosDeEnvio />
         <Outlet />
       </main>

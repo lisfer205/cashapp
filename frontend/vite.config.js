@@ -4,6 +4,11 @@
  * ===============================================================
  */
 
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
@@ -50,8 +55,53 @@ function politicaDeSeguranca() {
   };
 }
 
+/**
+ * Gera o dist/sw.js a partir de pwa/service-worker.js, com a lista
+ * de TODOS os arquivos do build (para o app abrir sem internet) e
+ * uma versao tirada do conteudo deles: build igual, versao igual;
+ * qualquer mudanca, versao nova -- e o aparelho baixa de novo.
+ */
+function serviceWorker() {
+  let pasta;
+  return {
+    name: 'cashapp-service-worker',
+    apply: 'build',
+    configResolved(config) {
+      pasta = join(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const arquivos = [];
+      const percorrer = (dir) => {
+        for (const nome of readdirSync(dir)) {
+          const caminho = join(dir, nome);
+          if (statSync(caminho).isDirectory()) percorrer(caminho);
+          // No Windows, relative() devolve "assets\x.js".
+          else arquivos.push(relative(pasta, caminho).split(sep).join('/'));
+        }
+      };
+      percorrer(pasta);
+
+      // O 404.html e copia do index.html; o sw.js nao se guarda a si.
+      const lista = arquivos.filter((a) => a !== 'sw.js' && a !== '404.html').sort();
+
+      const resumo = createHash('sha256');
+      for (const arquivo of lista) {
+        resumo.update(arquivo);
+        resumo.update(readFileSync(join(pasta, arquivo)));
+      }
+      const versao = resumo.digest('hex').slice(0, 12);
+
+      const modelo = readFileSync(fileURLToPath(new URL('./pwa/service-worker.js', import.meta.url)), 'utf8');
+      writeFileSync(
+        join(pasta, 'sw.js'),
+        modelo.replace("'__VERSAO__'", JSON.stringify(versao)).replace('__ARQUIVOS__', JSON.stringify(lista)),
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), politicaDeSeguranca()],
+  plugins: [react(), politicaDeSeguranca(), serviceWorker()],
 
   /**
    * Onde o app mora. No GitHub Pages e /nome-do-repositorio/; a

@@ -22,7 +22,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import App from './App.jsx';
-import { AvisosDeEnvio, SeloDeEnvio } from './components/IndicadorDeEnvio.jsx';
+import { AvisoDeAtualizacao, AvisosDeEnvio, SeloDeEnvio, quandoFoi } from './components/IndicadorDeEnvio.jsx';
+import { usePwa } from './store/pwa.js';
 import { montarConvite } from './servidor/acesso.js';
 import { definirServidor, servidorAtual } from './lib/api.js';
 import { fecharServidor, lerAparelho, zerarGitHubSimulado } from './servidor/conectar.js';
@@ -219,8 +220,34 @@ describe('o app em modo de desenvolvimento', () => {
   });
 });
 
+describe('o app instalado', () => {
+  afterEach(() => usePwa.setState({ atualizacaoDisponivel: false, podeInstalar: false }));
+
+  it('versão nova baixada: aviso com "Atualizar agora"; sem versão nova, nada', () => {
+    const { rerender } = render(<AvisoDeAtualizacao />);
+    expect(screen.queryByText('Atualizar agora')).toBeNull();
+
+    act(() => usePwa.setState({ atualizacaoDisponivel: true }));
+    rerender(<AvisoDeAtualizacao />);
+    expect(screen.getByText('Atualizar agora')).toBeTruthy();
+  });
+
+  it('o botão de instalar só aparece quando o navegador oferece', async () => {
+    navegadorLimpo();
+    await criarGrupoPelasTelas();
+    window.history.replaceState(null, '', '/mais');
+    fecharApp();
+    await abrirApp();
+    await esperarDados();
+    expect(screen.queryByText(/Instalar o app/)).toBeNull();
+
+    act(() => usePwa.setState({ podeInstalar: true }));
+    expect(await screen.findByText(/Instalar o app neste aparelho/)).toBeTruthy();
+  });
+});
+
 describe('o indicador de envio', () => {
-  const ENVIO = { pendentes: 0, enviando: false, erro: null, recusados: [] };
+  const ENVIO = { pendentes: 0, enviando: false, erro: null, recusados: [], desatualizado: false, contato: null };
 
   function mostrar(envio) {
     useDados.setState({ envio: { ...ENVIO, ...envio } });
@@ -236,6 +263,29 @@ describe('o indicador de envio', () => {
     mostrar({});
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sem internet e nada aguardando: diz de quando são os dados', () => {
+    const contato = new Date();
+    contato.setHours(9, 5, 0, 0);
+    mostrar({ desatualizado: true, contato: contato.toISOString() });
+    expect(screen.getByRole('status').textContent).toBe('⏸ Sem internet · dados de 09:05');
+  });
+
+  it('a hora dos dados: hoje, ontem, ou com a data', () => {
+    const agora = new Date(2026, 11, 2, 15, 0);
+    expect(quandoFoi(new Date(2026, 11, 2, 9, 5).toISOString(), agora)).toBe('09:05');
+    expect(quandoFoi(new Date(2026, 11, 1, 22, 40).toISOString(), agora)).toBe('ontem, 22:40');
+    expect(quandoFoi(new Date(2026, 10, 25, 8, 0).toISOString(), agora)).toBe('25/11, 08:00');
+  });
+
+  it('chave recusada sem nada aguardando: aviso fala do GitHub, não de envio', () => {
+    mostrar({
+      erro: { mensagem: 'O GitHub recusou a chave de acesso.', codigo: 'token_invalido', definitivo: true },
+    });
+    const aviso = screen.getByRole('alert').textContent;
+    expect(aviso).toContain('Não foi possível falar com o GitHub');
+    expect(aviso).toContain('da última vez que deu certo');
   });
 
   it('enviando: selo discreto', () => {

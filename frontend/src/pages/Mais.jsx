@@ -17,10 +17,12 @@ import { totaisDeEmprestimos } from '../lib/emprestimos.js';
 import { hoje as hojeDeVerdade } from '../lib/datas.js';
 import { patrimonioLiquido } from '../lib/patrimonio.js';
 import { cartoesDeCredito, podeFazer, useDados } from '../store/dados.js';
+import { usePwa } from '../store/pwa.js';
 
 export default function Mais() {
   const estado = useDados();
   const [desconectando, setDesconectando] = useState(false);
+  const { podeInstalar, instalar } = usePwa();
   const hoje = hojeDeVerdade();
   const moeda = estado.grupo?.moeda ?? 'BRL';
 
@@ -86,6 +88,17 @@ export default function Mais() {
           </div>
         </div>
       </div>
+
+      {podeInstalar && (
+        <button
+          type="button"
+          className="botao botao--destaque botao--grande"
+          style={{ width: '100%', marginBottom: 16 }}
+          onClick={instalar}
+        >
+          📲 Instalar o app neste aparelho
+        </button>
+      )}
 
       <div className="cartao">
         <nav className="menu">

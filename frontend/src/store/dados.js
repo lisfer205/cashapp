@@ -61,7 +61,7 @@ export const useDados = create((definir, obter) => ({
   erro: null,
 
   /** Como esta o envio ao GitHub: o que falta, se deu erro. */
-  envio: { pendentes: 0, enviando: false, erro: null, recusados: [] },
+  envio: { pendentes: 0, enviando: false, erro: null, recusados: [], desatualizado: false, contato: null },
 
   /** O motor em uso, para as acoes sobre o envio. */
   _motor: null,
@@ -123,7 +123,7 @@ export const useDados = create((definir, obter) => ({
       carregado: false,
       _motor: null,
       _desligar: null,
-      envio: { pendentes: 0, enviando: false, erro: null, recusados: [] },
+      envio: { pendentes: 0, enviando: false, erro: null, recusados: [], desatualizado: false, contato: null },
     });
   },
 

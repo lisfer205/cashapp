@@ -1,7 +1,0 @@
-# Esta pasta guarda todos os dados financeiros do Cashapp.
-#
-# O conteudo dela e ignorado pelo Git de proposito (veja .gitignore)
-# e criptografado em repouso pela CHAVE_MESTRA do arquivo .env.
-#
-# E ESTA a pasta que voce precisa copiar no backup.
-# Instrucoes completas em docs/BACKUP.md

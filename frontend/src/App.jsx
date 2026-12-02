@@ -105,13 +105,14 @@ function Falha({ erro, aoTentarDeNovo }) {
           {confirmando ? (
             <div style={{ marginTop: 18 }}>
               <Aviso tipo="informacao">
-                Este aparelho sai do grupo, e você entra de novo com um convite novo. O que
-                estava esperando envio continua guardado aqui e sai quando você voltar para o
-                mesmo grupo.
+                Este aparelho sai do grupo, e você entra de novo com o convite novo. Quem
+                administra e criou uma chave de acesso nova entra por “Recuperar acesso com a
+                chave”. O que estava esperando envio continua guardado aqui e sai quando você
+                voltar para o mesmo grupo.
               </Aviso>
               <div className="linha-botoes" style={{ marginTop: 12 }}>
                 <button type="button" className="botao" onClick={desconectar}>
-                  Usar um convite novo
+                  Continuar
                 </button>
                 <button
                   type="button"
@@ -129,7 +130,7 @@ function Falha({ erro, aoTentarDeNovo }) {
               style={{ marginTop: 8, width: '100%' }}
               onClick={() => setConfirmando(true)}
             >
-              Recebi um convite novo
+              Tenho um convite novo ou uma chave de acesso nova
             </button>
           )}
         </div>
@@ -174,7 +175,7 @@ function ComDados() {
   }
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Inicio />} />
@@ -213,7 +214,7 @@ function Carregando({ mensagem }) {
   return (
     <div className="tela-central">
       <div className="tela-central__conteudo" style={{ textAlign: 'center' }}>
-        <img src="/icone.svg" alt="" style={{ width: 48, margin: '0 auto 16px' }} />
+        <img src={`${import.meta.env.BASE_URL}icone.svg`} alt="" style={{ width: 48, margin: '0 auto 16px' }} />
         <p className="texto-suave">{mensagem}</p>
       </div>
     </div>

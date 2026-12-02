@@ -312,7 +312,7 @@ async function erroDaResposta(resposta) {
 
   if (resposta.status === 401) {
     return new ErroDaApi(
-      'O GitHub recusou a chave de acesso. Ela pode ter expirado ou sido revogada — gere uma nova e configure o app de novo.',
+      'O GitHub recusou a chave de acesso: ela expirou ou foi apagada. Quem administra o grupo cria uma nova e manda convites novos.',
       { codigo: 'token_invalido', status: 401 },
     );
   }

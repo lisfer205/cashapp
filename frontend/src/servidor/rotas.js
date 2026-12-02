@@ -3,7 +3,8 @@
  * As rotas do servidor local
  *
  * Os mesmos caminhos, as mesmas regras e as mesmas respostas do
- * servidor antigo (api/routes/dados.js) -- so que cada rota recebe
+ * servidor antigo (a pasta api/, removida na Fase D; esta no
+ * historico do Git) -- so que cada rota recebe
  * o modelo em memoria em vez de ler arquivos.
  *
  * Cada rota de escrita e uma funcao que ALTERA o modelo recebido.

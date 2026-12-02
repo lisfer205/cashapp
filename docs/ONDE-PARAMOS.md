@@ -12,8 +12,9 @@ nada de cabeça.
 
 O Cashapp trocou o servidor de casa (Docker) pelo **GitHub**: os
 dados ficam cifrados num repositório privado, e o próprio navegador
-lê e grava neles. A camada nova e a entrada no app estão prontas e
-testadas (Fases A, B e C); falta publicar (Fase D).
+lê e grava neles. O app em si mora no GitHub Pages. As Fases A a D
+estão prontas; o servidor antigo (`api/`, Docker, nginx) foi
+removido e continua no histórico do Git.
 
 | Fase | Estado |
 |---|---|
@@ -22,12 +23,13 @@ testadas (Fases A, B e C); falta publicar (Fase D).
 | **A — Dados cifrados no GitHub** | ✅ |
 | **B — Servidor dentro do navegador** | ✅ |
 | **C — Entrada: primeiro acesso e convite por link** | ✅ |
-| **D — Publicar no GitHub Pages; remover `api/`, Docker e nginx** | ⬜ próxima |
-| 5 — PWA (instalável, offline) | ⬜ |
+| **D — Publicar no GitHub Pages; remover `api/`, Docker e nginx** | ✅ (falta só a primeira publicação, ver abaixo) |
+| 5 — PWA (instalável, offline) | ⬜ próxima |
 | 6 — APK Android (Capacitor) | ⬜ |
 | 7 — Documentação final | ⬜ |
 
-**573 testes no frontend + 74 da API antiga**, todos passando.
+**577 testes**, todos passando. Os 74 da API antiga viraram os
+testes de `servidor/servidor.test.js`.
 Build limpo.
 
 ---
@@ -50,8 +52,16 @@ na tela de boas-vindas.
 Para testar o app de desenvolvimento contra o GitHub de verdade:
 `VITE_GITHUB=real npm --prefix frontend run dev`.
 
-A pasta `api/` ainda existe e seus testes ainda rodam, mas o app não
-a usa mais. Sai na Fase D.
+**Publicação:** `.github/workflows/publicar.yml`. A cada envio ao
+`main`, roda os testes e, se passarem, publica no GitHub Pages. O
+endereço base (`/nome-do-repositorio/`) entra pela variável
+`VITE_BASE`; o `404.html` é cópia do `index.html`, para rotas como
+`/metas` abrirem direto. A política de segurança de conteúdo, que
+era do nginx, vai numa `<meta>` gerada no build (`vite.config.js`).
+
+Restos locais do servidor antigo, fora do Git e **não apagados**:
+`.env` (a `CHAVE_MESTRA`), `data/` e `data-backup-*/` (dados de
+teste de agosto). Podem ser apagados quando quiser.
 
 ---
 
@@ -88,7 +98,7 @@ GitHub recusa, e o armazém **refaz a operação** sobre a versão nova
 (em vez de tentar juntar arquivos).
 
 **`servidor/` — o servidor que roda no navegador.** As mesmas rotas
-e regras de `api/` (`/api/lancamentos` etc.), portadas. As telas
+e regras do servidor antigo (`/api/lancamentos` etc.), portadas. As telas
 não mudaram: continuam chamando `pedir()`.
 
 **Salvar na hora, enviar depois** (`servidor/motor.js`). A rota
@@ -233,11 +243,15 @@ restaurado também se conserta sozinho.
 
 ## O que falta
 
-**Fase D — publicar.** Repositório do código (público, exigência do
-GitHub Pages gratuito) + repositório de dados (privado). Remover
-`api/`, Docker, nginx e o proxy do Vite. Portar o
-`promover-admin.mjs` (devolver a administração) para o GitHub: com
-a chave e um token, roda no computador. Guia de uso para a família.
+**Primeira publicação (Fase D, parte manual).** Criar o repositório
+público do código, enviar, ligar o Pages (*Source: GitHub Actions*);
+depois, no app publicado, criar o grupo de verdade num repositório
+privado novo (`cashapp-teste` foi só para teste). Passo a passo no
+README, "Publicar o seu".
+
+**Ainda não verificado num navegador de verdade:** as telas novas e
+a política de segurança de conteúdo. A primeira abertura do app
+publicado é esse teste.
 
 QR code no convite: ficou de fora para não trazer dependência; o
 link já funciona por mensagem.
@@ -251,7 +265,7 @@ uma cópia dos dados no aparelho (IndexedDB) e o service worker.
 ## Como retomar
 
 Abra o Claude Code dentro de `C:\dev\financas` e diga que quer
-continuar de onde parou (próxima: Fase D), apontando este
+continuar de onde parou (próxima: Fase 5), apontando este
 arquivo. O essencial está
 aqui; o resto está no `README.md`, nos comentários do código e nas
 mensagens de commit — que explicam o *porquê*, não o *o quê*.

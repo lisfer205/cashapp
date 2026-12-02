@@ -1,0 +1,80 @@
+# ===============================================================
+# Publicar o Cashapp no GitHub Pages
+#
+# A cada envio para o ramo main: roda todos os testes e, SO se
+# passarem, gera o app e publica. Um app quebrado nunca chega aos
+# celulares da familia.
+#
+# Para funcionar, o repositorio precisa estar com
+#   Settings -> Pages -> Source: GitHub Actions
+# (ver README, "Publicar o seu").
+#
+# Este repositorio e so o CODIGO. Os dados ficam em outro,
+# privado, e nunca passam por aqui.
+# ===============================================================
+
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  # Botao "Run workflow" na aba Actions, para publicar de novo na mao.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Uma publicacao por vez; a mais nova vence.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacao.outputs.page_url }}
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Testes
+        run: npm test
+
+      - name: Gerar o app
+        run: |
+          # O app mora em usuario.github.io/NOME-DO-REPOSITORIO/, a
+          # nao ser que o repositorio se chame usuario.github.io.
+          NOME="${{ github.event.repository.name }}"
+          if [[ "$NOME" == *.github.io ]]; then BASE="/"; else BASE="/$NOME/"; fi
+          VITE_BASE="$BASE" npm run build
+
+          # O GitHub Pages nao conhece as rotas do app (/lancamentos,
+          # /metas...). Quem abre uma delas direto cai no 404.html --
+          # que e o proprio app, e ele abre a tela certa.
+          cp dist/index.html dist/404.html
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: frontend/dist
+
+      - id: publicacao
+        uses: actions/deploy-pages@v4

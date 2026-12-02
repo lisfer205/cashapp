@@ -11,18 +11,17 @@ build/
 *.local
 
 # ---- SEGREDOS E DADOS FINANCEIROS ----
-# O .env guarda a chave que criptografa os dados. Se vazar, os dados vazam.
+# Este repositorio e PUBLICO (e o codigo do app). Os dados da familia
+# moram em outro repositorio, privado, e nunca passam por aqui.
+
+# Backups exportados pelo app (Configuracoes -> Backup): texto puro.
+cashapp-backup-*.json
+
+# Restos do servidor de casa (abandonado em 12/2026): a chave e os
+# dados antigos. Continuam proibidos de versionar.
 .env
 .env.*
-!.env.example
-
-# A pasta ./data guarda todo o dinheiro da familia em JSON.
-# Ela e feita para backup manual (ver docs/BACKUP.md), nunca para o Git.
-data/*
-!data/.gitkeep
-
-# Copias feitas antes de operacoes destrutivas. Mesmo conteudo da
-# pasta ./data -- e portanto igualmente proibido de versionar.
+data/
 data-backup-*/
 
 # ---- Android (Fase 6) ----

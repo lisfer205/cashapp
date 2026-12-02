@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
     <title>Cashapp</title>
-    <meta name="description" content="Controle financeiro familiar, no seu proprio servidor." />
+    <meta name="description" content="Controle financeiro familiar, guardado num cofre só de vocês." />
+    <!-- Sem envio de endereço a outros sites: o link de convite nunca
+         vai junto como "Referer". -->
+    <meta name="referrer" content="no-referrer" />
 
     <!-- Informa ao navegador que o app tem os dois temas, para os
          controles nativos (barra de rolagem, campos) acompanharem. -->
@@ -19,8 +22,8 @@
       Aplica o tema salvo ANTES da primeira pintura da tela.
       Sem isso, quem usa tema escuro ve um flash branco a cada
       carregamento. Fica num arquivo separado (e nao inline) para
-      respeitar a politica de seguranca de conteudo do nginx, que
-      bloqueia script inline.
+      respeitar a politica de seguranca de conteudo, que bloqueia
+      script inline (ver vite.config.js).
     -->
     <script src="/tema-inicial.js"></script>
   </head>

@@ -1,22 +1,20 @@
 {
   "name": "cashapp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Cashapp — controle financeiro familiar self-hosted, com login por passkey",
+  "description": "Cashapp — controle financeiro familiar, com os dados cifrados num repositório privado do GitHub",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "instalar": "npm --prefix frontend install && npm --prefix api install",
-    "dev": "node scripts/dev.js",
-    "dev:api": "node --watch api/server.js",
-    "dev:web": "npm --prefix frontend run dev",
+    "instalar": "npm --prefix frontend install",
+    "dev": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
-    "test": "npm --prefix frontend run test && node api/testes/integracao.mjs",
-    "test:calculos": "npm --prefix frontend run test",
-    "test:api": "node api/testes/integracao.mjs",
-    "test:watch": "npm --prefix frontend run test:watch"
+    "test": "npm --prefix frontend run test",
+    "test:watch": "npm --prefix frontend run test:watch",
+    "testar-github": "node scripts/testar-github.mjs",
+    "promover-admin": "node scripts/promover-admin.mjs"
   }
 }

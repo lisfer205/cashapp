@@ -3,8 +3,9 @@
  * Teste de integracao do servidor local
  *
  * Os mesmos testes que rodavam contra a API do servidor de casa
- * (api/testes/integracao.mjs), agora contra o servidor que roda no
- * navegador -- com o GitHub simulado no lugar do disco.
+ * (api/testes/integracao.mjs, removido na Fase D), agora contra o
+ * servidor que roda no navegador -- com o GitHub simulado no lugar
+ * do disco.
  *
  * Cada perfil tem o seu "aparelho": um motor proprio, com a sua
  * propria copia dos dados. Para cada pedido, o aparelho primeiro

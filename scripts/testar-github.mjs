@@ -60,6 +60,12 @@ console.log(`\nTestando ${dono}/${repositorio} no GitHub de verdade\n`);
 
 const marca = new Date().toISOString();
 
+await passo('ver se o repositório é privado', async () => {
+  const { privado } = await github.lerInformacoes();
+  if (!privado) throw new Error('O repositório é público: o app recusaria criar um grupo nele.');
+  return 'privado';
+});
+
 await passo('ler o repositório', async () => {
   const { preparado } = await aparelho().carregar();
   return preparado ? 'já preparado por uma rodada anterior' : 'vazio, será preparado';

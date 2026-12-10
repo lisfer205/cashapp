@@ -47,7 +47,7 @@ export default function GuardarChave() {
           </div>
 
           <button type="button" className="botao" onClick={copiar}>
-            {copiada ? 'Copiada ✓' : 'Copiar a chave'}
+            {copiada ? 'Copiada' : 'Copiar a chave'}
           </button>
 
           <Aviso tipo="erro">

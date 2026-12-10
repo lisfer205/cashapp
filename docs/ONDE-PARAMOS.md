@@ -4,7 +4,7 @@ Documento de continuidade. Serve para retomar o projeto em outra
 máquina — ou depois de meses parado — sem depender de lembrar
 nada de cabeça.
 
-**Última atualização:** 2 de dezembro de 2026.
+**Última atualização:** 10 de dezembro de 2026.
 
 ---
 
@@ -27,8 +27,9 @@ removido e continua no histórico do Git.
 | 5 — PWA (instalável, offline) | ✅ |
 | 6 — APK Android (Capacitor) | ⬜ talvez desnecessária: o PWA já instala |
 | 7 — Documentação final | ⬜ |
+| Visual — ícones no lugar de emoji; temas e cores | ✅ (10/12/2026, ver "Ícones e aparência") |
 
-**602 testes**, todos passando. Os 74 da API antiga viraram os
+**615 testes**, todos passando. Os 74 da API antiga viraram os
 testes de `servidor/servidor.test.js`.
 Build limpo.
 
@@ -259,6 +260,30 @@ tudo e levar um erro genérico de volta.
 totais, que é o que a pessoa quer dizer com excluir. O registro
 fica porque apagar de verdade quebraria um parcelamento pela
 metade.
+
+### Ícones e aparência
+
+**Ícones, não emoji.** Emoji muda de desenho em cada celular e não
+aceita cor. Os ícones são da Lucide (`lucide-react`), todos por
+`components/Icone.jsx`. O dado guarda um **nome** em português
+(`carrinho`, `casa`), não o componente. Dado antigo com emoji
+**não é reescrito**: `resolverIcone` traduz na hora de desenhar, e a
+categoria passa a guardar o nome quando alguém a edita e salva.
+Estilo escolhido: só o traço, na cor da categoria (ou na cor de
+destaque, quando a coisa não tem cor própria). Dentro de `<select>`
+não cabe ícone: lá fica só o texto.
+
+**Aparência é da pessoa, não do aparelho.** Modo (Automático, Claro,
+Escuro, Preto, Sépia) e cor de destaque (sete, sem vermelho, que já
+significa "estourou"/"excluir") ficam no perfil (`PATCH
+/api/eu/aparencia`, sem permissão nenhuma) e valem em todos os
+aparelhos dela. Cada aparelho guarda uma cópia (`cashapp:aparencia`)
+para o `tema-inicial.js` pintar antes da primeira imagem; perfil sem
+escolha nunca apaga a cópia local. O CSS lê três atributos no
+`<html>`: `data-tema`, `data-base` (claro/escuro) e `data-destaque`.
+Toda cor de destaque passou a 4,5:1 de contraste nos quatro temas.
+As cores de **sentido** (`--sucesso`, `--alerta`, `--perigo`) não
+mudam com o destaque.
 
 ### Migração
 

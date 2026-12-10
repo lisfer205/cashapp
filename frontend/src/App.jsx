@@ -32,6 +32,7 @@ import Mais from './pages/Mais.jsx';
 import Metas from './pages/Metas.jsx';
 import NaoEncontrada from './pages/NaoEncontrada.jsx';
 import Resumos from './pages/Resumos.jsx';
+import { useAparencia } from './store/aparencia.js';
 import { useDados } from './store/dados.js';
 import { useSessao } from './store/sessao.js';
 
@@ -148,6 +149,16 @@ function ComDados() {
       // O erro já ficou guardado na store; a tela abaixo mostra.
     });
   }, [carregar]);
+
+  // As cores escolhidas no perfil (talvez em outro aparelho) valem
+  // aqui também. Depende dos dois campos, não do objeto: cada
+  // recarga traz um objeto novo com o mesmo conteúdo.
+  const modoDoPerfil = useDados((s) => s.perfil?.aparencia?.modo);
+  const destaqueDoPerfil = useDados((s) => s.perfil?.aparencia?.destaque);
+  useEffect(() => {
+    if (!modoDoPerfil) return;
+    useAparencia.getState().sincronizar({ modo: modoDoPerfil, destaque: destaqueDoPerfil });
+  }, [modoDoPerfil, destaqueDoPerfil]);
 
   if (!carregado) {
     if (erro) {

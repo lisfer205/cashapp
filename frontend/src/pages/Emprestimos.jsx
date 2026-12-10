@@ -28,6 +28,7 @@ import {
 } from '../lib/emprestimos.js';
 import { dinheiro, formatarData, percentual } from '../lib/formato.js';
 import { ativos, perfisAtivos, podeFazer, useDados } from '../store/dados.js';
+import Icone from '../components/Icone.jsx';
 
 export default function Emprestimos() {
   const estado = useDados();
@@ -105,7 +106,7 @@ export default function Emprestimos() {
 
       {visiveis.length === 0 ? (
         <ListaVazia
-          icone="🤝"
+          icone="mao_moedas"
           titulo={aba === 'emprestei' ? 'Ninguém te deve nada' : 'Você não deve nada'}
           texto="Registre um empréstimo para não depender da memória depois."
           acao={
@@ -175,7 +176,7 @@ function CartaoDeEmprestimo({ detalhe, perfis, moeda, admin, aoEditar, aoPagar }
             onClick={aoEditar}
             aria-label={`Editar empréstimo de ${nome}`}
           >
-            ✎
+            <Icone nome="editar" tamanho={17} />
           </button>
         )}
       </div>

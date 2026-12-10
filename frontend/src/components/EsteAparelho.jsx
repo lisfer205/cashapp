@@ -22,6 +22,7 @@ import Aviso from './Aviso.jsx';
 import Campo from './Campo.jsx';
 import Folha from './Folha.jsx';
 import FolhaDeConvite from './FolhaDeConvite.jsx';
+import Icone from './Icone.jsx';
 
 export default function EsteAparelho() {
   const estado = useDados();
@@ -60,43 +61,43 @@ export default function EsteAparelho() {
 
       <nav className="menu">
         <button type="button" className="menu__item" onClick={outroAparelho}>
-          <span className="menu__icone">📱</span>
+          <span className="menu__icone" aria-hidden="true"><Icone nome="celular" /></span>
           <span style={{ flex: 1 }}>
             <span style={{ display: 'block' }}>Usar em outro aparelho</span>
             <span className="dispositivos__detalhe">gera um link que entra como você</span>
           </span>
-          <span className="menu__seta">›</span>
+          <span className="menu__seta" aria-hidden="true"><Icone nome="seta" tamanho={18} /></span>
         </button>
 
         {administrador && (
           <button type="button" className="menu__item" onClick={() => setAberto('chave')}>
-            <span className="menu__icone">🔐</span>
+            <span className="menu__icone" aria-hidden="true"><Icone nome="cadeado" /></span>
             <span style={{ flex: 1 }}>
               <span style={{ display: 'block' }}>Chave de criptografia</span>
               <span className="dispositivos__detalhe">para guardar fora dos aparelhos</span>
             </span>
-            <span className="menu__seta">›</span>
+            <span className="menu__seta" aria-hidden="true"><Icone nome="seta" tamanho={18} /></span>
           </button>
         )}
 
         {administrador && !modoSimulado() && (
           <button type="button" className="menu__item" onClick={() => setAberto('token')}>
-            <span className="menu__icone">🔑</span>
+            <span className="menu__icone" aria-hidden="true"><Icone nome="chave" /></span>
             <span style={{ flex: 1 }}>
               <span style={{ display: 'block' }}>Trocar a chave de acesso do GitHub</span>
               <span className="dispositivos__detalhe">quando venceu ou um convite vazou</span>
             </span>
-            <span className="menu__seta">›</span>
+            <span className="menu__seta" aria-hidden="true"><Icone nome="seta" tamanho={18} /></span>
           </button>
         )}
 
         <button type="button" className="menu__item" onClick={() => setAberto('desconectar')}>
-          <span className="menu__icone">⏏️</span>
+          <span className="menu__icone" aria-hidden="true"><Icone nome="sair" /></span>
           <span style={{ flex: 1 }}>
             <span style={{ display: 'block' }}>Desconectar este aparelho</span>
             <span className="dispositivos__detalhe">para voltar, só com um convite</span>
           </span>
-          <span className="menu__seta">›</span>
+          <span className="menu__seta" aria-hidden="true"><Icone nome="seta" tamanho={18} /></span>
         </button>
       </nav>
 

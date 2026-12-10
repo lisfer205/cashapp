@@ -125,7 +125,7 @@ function quebrarPorCategoria(despesas, categorias, totalGasto) {
       return {
         categoria_id: grupo.chave,
         nome: categoria?.nome ?? 'Sem categoria',
-        icone: categoria?.icone ?? '❓',
+        icone: categoria?.icone ?? 'ajuda',
         cor: categoria?.cor ?? '#7b8794',
         natureza: categoria?.natureza ?? 'desejo',
         total: grupo.total,

@@ -38,6 +38,8 @@ import {
   porId,
   useDados,
 } from '../store/dados.js';
+import Icone, { resolverIcone } from '../components/Icone.jsx';
+import SeletorDeIcone from '../components/SeletorDeIcone.jsx';
 
 export default function Metas() {
   const estado = useDados();
@@ -88,7 +90,7 @@ export default function Metas() {
 
       {metas.length === 0 ? (
         <ListaVazia
-          icone="🎯"
+          icone="alvo"
           titulo="Nenhuma meta ainda"
           texto="Comece pela reserva de emergência: é ela que evita que um imprevisto vire dívida."
           acao={
@@ -151,14 +153,14 @@ function CartaoDeMeta({ meta, progresso, prazo, moeda, admin, aoEditar, aoAporta
     <div className="cartao">
       <div className="entre" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
-          <span className="item__icone" style={{ background: 'var(--destaque-fundo)' }}>
-            {meta.icone ?? '⭐'}
+          <span className="item__icone" style={{ color: 'var(--destaque)' }}>
+            <Icone nome={meta.icone} padrao="estrela" tamanho={24} />
           </span>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 16, fontWeight: 600 }}>{meta.nome}</div>
             <div className="dispositivos__detalhe">
               {TIPOS_DE_META[meta.tipo]?.rotulo ?? 'Meta'}
-              {meta.concluida ? ' · concluída 🎉' : ''}
+              {meta.concluida ? ' · concluída' : ''}
             </div>
           </div>
         </div>
@@ -171,7 +173,7 @@ function CartaoDeMeta({ meta, progresso, prazo, moeda, admin, aoEditar, aoAporta
             onClick={aoEditar}
             aria-label={`Editar ${meta.nome}`}
           >
-            ✎
+            <Icone nome="editar" tamanho={17} />
           </button>
         )}
       </div>
@@ -280,7 +282,7 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
   const editando = Boolean(meta);
 
   const [nome, setNome] = useState(meta?.nome ?? '');
-  const [icone, setIcone] = useState(meta?.icone ?? '⭐');
+  const [icone, setIcone] = useState(resolverIcone(meta?.icone, 'estrela'));
   const [tipo, setTipo] = useState(meta?.tipo ?? 'sonho');
   const [alvo, setAlvo] = useState(meta?.valor_alvo ?? null);
   const [prazoDesejado, setPrazoDesejado] = useState(meta?.prazo_desejado ?? '');
@@ -343,12 +345,12 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
             value={tipo}
             onChange={(e) => {
               setTipo(e.target.value);
-              setIcone(TIPOS_DE_META[e.target.value]?.icone ?? '⭐');
+              setIcone(TIPOS_DE_META[e.target.value]?.icone ?? 'estrela');
             }}
           >
             {Object.entries(TIPOS_DE_META).map(([valor, info]) => (
               <option key={valor} value={valor}>
-                {info.icone} {info.rotulo}
+                {info.rotulo}
               </option>
             ))}
           </select>
@@ -371,6 +373,8 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
             required
           />
         </Campo>
+
+        <SeletorDeIcone valor={icone} aoEscolher={setIcone} cor="var(--destaque)" />
 
         {/* ---- Auxiliar da reserva ---- */}
         {tipo === 'reserva_emergencia' && !editando && (

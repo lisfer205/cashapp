@@ -49,6 +49,9 @@ import {
   podeFazer,
   useDados,
 } from '../store/dados.js';
+import EscolhaDeAparencia from '../components/EscolhaDeAparencia.jsx';
+import Icone, { resolverIcone } from '../components/Icone.jsx';
+import SeletorDeIcone from '../components/SeletorDeIcone.jsx';
 
 export default function Configuracoes() {
   const estado = useDados();
@@ -188,7 +191,7 @@ export default function Configuracoes() {
               className="menu__item"
               onClick={() => setVendoPermissoes(estado.perfil)}
             >
-              <span className="menu__icone">🔑</span>
+              <span className="menu__icone" aria-hidden="true"><Icone nome="chave" /></span>
               <span style={{ flex: 1 }}>
                 <span style={{ display: 'block' }}>
                   {ehAdministrador ? 'Suas permissões' : 'O que você pode fazer'}
@@ -197,19 +200,19 @@ export default function Configuracoes() {
                   {ehAdministrador ? 'administrador — pode tudo' : 'somente leitura'}
                 </span>
               </span>
-              <span className="menu__seta">›</span>
+              <span className="menu__seta" aria-hidden="true"><Icone nome="seta" tamanho={18} /></span>
             </button>
 
             {podeOrcamento && (
               <button type="button" className="menu__item" onClick={() => setEditandoGrupo(true)}>
-                <span className="menu__icone">🏡</span>
+                <span className="menu__icone" aria-hidden="true"><Icone nome="casa" /></span>
                 <span style={{ flex: 1 }}>
                   <span style={{ display: 'block' }}>Nome e moeda</span>
                   <span className="dispositivos__detalhe">
                     {estado.grupo?.nome} · {moeda}
                   </span>
                 </span>
-                <span className="menu__seta">›</span>
+                <span className="menu__seta" aria-hidden="true"><Icone nome="seta" tamanho={18} /></span>
               </button>
             )}
 
@@ -219,14 +222,14 @@ export default function Configuracoes() {
                 className="menu__item"
                 onClick={() => setGerenciandoPerfis(true)}
               >
-                <span className="menu__icone">👥</span>
+                <span className="menu__icone" aria-hidden="true"><Icone nome="pessoas" /></span>
                 <span style={{ flex: 1 }}>
                   <span style={{ display: 'block' }}>Pessoas e permissões</span>
                   <span className="dispositivos__detalhe">
                     {perfis.length} {perfis.length === 1 ? 'perfil ativo' : 'perfis ativos'}
                   </span>
                 </span>
-                <span className="menu__seta">›</span>
+                <span className="menu__seta" aria-hidden="true"><Icone nome="seta" tamanho={18} /></span>
               </button>
             )}
 
@@ -236,33 +239,27 @@ export default function Configuracoes() {
                 className="menu__item"
                 onClick={() => setGerenciandoCategorias(true)}
               >
-                <span className="menu__icone">🏷️</span>
+                <span className="menu__icone" aria-hidden="true"><Icone nome="etiqueta" /></span>
                 <span style={{ flex: 1 }}>
                   <span style={{ display: 'block' }}>Categorias</span>
                   <span className="dispositivos__detalhe">
                     {ativos(estado.categorias).length} em uso
                   </span>
                 </span>
-                <span className="menu__seta">›</span>
+                <span className="menu__seta" aria-hidden="true"><Icone nome="seta" tamanho={18} /></span>
               </button>
             )}
           </nav>
         </div>
 
         {/* ---- Este aparelho ---- */}
+        {/* ---- Aparência: de cada pessoa, sem permissão ---- */}
+        <EscolhaDeAparencia />
+
         <EsteAparelho />
 
         {/* ---- Backup ---- */}
         <Backup />
-
-        {/* ---- Aparência ---- */}
-        <div className="cartao">
-          <div className="cartao__titulo">Aparência</div>
-          <p className="campo__dica">
-            O tema acompanha o do seu sistema, e o botão de sol/lua no topo do Início troca à
-            força. A escolha fica salva neste navegador.
-          </p>
-        </div>
       </div>
 
       {editandoOrcamento && (
@@ -1258,7 +1255,7 @@ function FolhaDeCategorias({ aoFechar }) {
   const [editando, setEditando] = useState(null);
   const [tipo, setTipo] = useState('despesa');
   const [nome, setNome] = useState('');
-  const [icone, setIcone] = useState('📌');
+  const [icone, setIcone] = useState('alfinete');
   const [cor, setCor] = useState('#7b8794');
   const [natureza, setNatureza] = useState('desejo');
   const [erro, setErro] = useState(null);
@@ -1267,7 +1264,7 @@ function FolhaDeCategorias({ aoFechar }) {
     setEditando('nova');
     setTipo(aba);
     setNome('');
-    setIcone(aba === 'receita' ? '💰' : '📌');
+    setIcone(aba === 'receita' ? 'cifrao' : 'alfinete');
     setCor('#7b8794');
     setNatureza('desejo');
   }
@@ -1276,7 +1273,8 @@ function FolhaDeCategorias({ aoFechar }) {
     setEditando(categoria);
     setTipo(categoria.tipo ?? 'despesa');
     setNome(categoria.nome);
-    setIcone(categoria.icone ?? '📌');
+    // Emoji antigo vira o nome do ícone equivalente ao salvar.
+    setIcone(resolverIcone(categoria.icone));
     setCor(categoria.cor ?? '#7b8794');
     setNatureza(categoria.natureza ?? 'desejo');
   }
@@ -1351,16 +1349,6 @@ function FolhaDeCategorias({ aoFechar }) {
             />
           </Campo>
 
-          <Campo id="icone-cat" rotulo="Ícone" dica="Um emoji.">
-            <input
-              id="icone-cat"
-              className="entrada"
-              value={icone}
-              onChange={(e) => setIcone(e.target.value.slice(0, 4))}
-              maxLength={4}
-            />
-          </Campo>
-
           <Campo id="cor-cat" rotulo="Cor">
             <input
               id="cor-cat"
@@ -1371,6 +1359,8 @@ function FolhaDeCategorias({ aoFechar }) {
               style={{ height: 46, padding: 4 }}
             />
           </Campo>
+
+          <SeletorDeIcone valor={icone} aoEscolher={setIcone} cor={cor} />
 
           {tipo === 'despesa' && (
             <Campo
@@ -1445,8 +1435,8 @@ function FolhaDeCategorias({ aoFechar }) {
         {categorias.map((categoria) => (
           <li key={categoria.id}>
             <button type="button" className="item" onClick={() => abrirExistente(categoria)}>
-              <span className="item__icone" style={{ background: `${categoria.cor}22` }}>
-                {categoria.icone}
+              <span className="item__icone" style={{ color: categoria.cor }}>
+                <Icone nome={categoria.icone} tamanho={22} />
               </span>
               <span className="item__texto">
                 <span className="item__titulo">{categoria.nome}</span>
@@ -1562,13 +1552,25 @@ function Backup() {
       <div className="linha-botoes">
         {podeExportar && (
           <button type="button" className="botao" onClick={exportar} disabled={exportando}>
-            {exportando ? 'Gerando…' : '⬇ Exportar JSON'}
+            {exportando ? (
+              'Gerando…'
+            ) : (
+              <>
+                <Icone nome="baixar" tamanho={17} /> Exportar JSON
+              </>
+            )}
           </button>
         )}
 
         {ehAdministrador && (
           <label className="botao" style={{ cursor: 'pointer' }}>
-            {importando ? 'Importando…' : '⬆ Importar JSON'}
+            {importando ? (
+              'Importando…'
+            ) : (
+              <>
+                <Icone nome="enviar" tamanho={17} /> Importar JSON
+              </>
+            )}
             <input
               type="file"
               accept="application/json,.json"

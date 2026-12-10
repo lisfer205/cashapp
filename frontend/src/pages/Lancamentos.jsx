@@ -32,6 +32,7 @@ import {
   porId,
   useDados,
 } from '../store/dados.js';
+import Icone from '../components/Icone.jsx';
 
 export default function Lancamentos() {
   const estado = useDados();
@@ -127,7 +128,7 @@ export default function Lancamentos() {
           onClick={() => setReferencia(adicionarMeses(mes.inicio, -1))}
           aria-label="Mês anterior"
         >
-          ←
+          <Icone nome="anterior" tamanho={20} />
         </button>
 
         <strong style={{ fontSize: 15 }}>{mes.rotulo}</strong>
@@ -139,7 +140,7 @@ export default function Lancamentos() {
           onClick={() => setReferencia(adicionarMeses(mes.inicio, 1))}
           aria-label="Próximo mês"
         >
-          →
+          <Icone nome="proximo" tamanho={20} />
         </button>
       </div>
 
@@ -201,7 +202,7 @@ export default function Lancamentos() {
           <option value="">Todas as categorias</option>
           {categorias.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.icone} {c.nome}
+              {c.nome}
             </option>
           ))}
         </select>
@@ -232,7 +233,7 @@ export default function Lancamentos() {
               setBusca('');
             }}
           >
-            ✕ Limpar
+            <Icone nome="fechar" tamanho={14} /> Limpar
           </button>
         )}
       </div>
@@ -248,7 +249,7 @@ export default function Lancamentos() {
       {/* ---- Lista ---- */}
       {encontrados.length === 0 ? (
         <ListaVazia
-          icone="🧾"
+          icone="recibo"
           titulo={temFiltro ? 'Nada com esses filtros' : 'Nenhum lançamento neste mês'}
           texto={
             temFiltro
@@ -303,11 +304,13 @@ export default function Lancamentos() {
                       >
                         <span
                           className="item__icone"
-                          style={{
-                            background: categoria ? `${categoria.cor}22` : 'var(--superficie-2)',
-                          }}
+                          style={categoria ? { color: categoria.cor } : undefined}
                         >
-                          {lancamento.tipo === 'receita' ? '💰' : (categoria?.icone ?? '📌')}
+                          <Icone
+                            nome={categoria?.icone}
+                            padrao={lancamento.tipo === 'receita' ? 'cifrao' : 'alfinete'}
+                            tamanho={22}
+                          />
                         </span>
 
                         <span className="item__texto">
@@ -332,7 +335,7 @@ export default function Lancamentos() {
                         aria-label={`Excluir ${lancamento.descricao}`}
                         onClick={() => setConfirmandoId(confirmando ? null : lancamento.id)}
                       >
-                        🗑
+                        <Icone nome="excluir" tamanho={18} />
                       </button>
                     </div>
 

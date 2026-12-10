@@ -116,8 +116,10 @@ export function corDeTextoSobre(fundo) {
  * Cores da moldura dos gráficos (eixos, grade, texto).
  *
  * Recharts recebe cor como atributo SVG, e atributo não resolve
- * `var(--token)`. Por isso os valores vêm daqui em hexadecimal,
- * escolhidos para casar com os tokens do CSS.
+ * `var(--token)`. Por isso `useMoldura` lê os tokens já resolvidos
+ * do CSS (o que acompanha o tema e a cor de destaque escolhidos).
+ * Esta tabela é só a reserva, para quando o CSS não está lá
+ * (nos testes, por exemplo).
  */
 export const MOLDURA = {
   claro: {
@@ -138,37 +140,59 @@ export const MOLDURA = {
 };
 
 /**
- * Diz qual tema está valendo agora, e reage quando ele muda.
- *
- * Precisa observar duas fontes: o atributo data-tema (a escolha
- * do botão) e a preferência do sistema operacional, para quem
- * nunca escolheu nada.
+ * Chama `aoMudar` quando a aparência do documento muda: os
+ * atributos que src/lib/aparencia.js põe no <html>, ou o tema do
+ * sistema (para quando nenhum atributo foi posto).
+ */
+function observarAparencia(aoMudar) {
+  const observador = new MutationObserver(aoMudar);
+  observador.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-tema', 'data-base', 'data-destaque'],
+  });
+
+  const consulta = window.matchMedia('(prefers-color-scheme: dark)');
+  consulta.addEventListener('change', aoMudar);
+
+  return () => {
+    observador.disconnect();
+    consulta.removeEventListener('change', aoMudar);
+  };
+}
+
+/**
+ * Diz se o tema em uso é da família clara ou escura, e reage
+ * quando muda. Preto conta como escuro; Sépia, como claro.
  */
 export function useTemaAtual() {
   const [tema, setTema] = useState(lerTema);
-
-  useEffect(() => {
-    const observador = new MutationObserver(() => setTema(lerTema()));
-    observador.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-tema'],
-    });
-
-    const consulta = window.matchMedia('(prefers-color-scheme: dark)');
-    const aoTrocarNoSistema = () => setTema(lerTema());
-    consulta.addEventListener('change', aoTrocarNoSistema);
-
-    return () => {
-      observador.disconnect();
-      consulta.removeEventListener('change', aoTrocarNoSistema);
-    };
-  }, []);
-
+  useEffect(() => observarAparencia(() => setTema(lerTema())), []);
   return tema;
 }
 
 function lerTema() {
-  const escolhido = document.documentElement.getAttribute('data-tema');
-  if (escolhido === 'claro' || escolhido === 'escuro') return escolhido;
+  const base = document.documentElement.getAttribute('data-base');
+  if (base === 'claro' || base === 'escuro') return base;
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
+}
+
+/** As cores da moldura dos gráficos no tema e destaque em uso. */
+export function useMoldura() {
+  const [moldura, setMoldura] = useState(lerMoldura);
+  useEffect(() => observarAparencia(() => setMoldura(lerMoldura())), []);
+  return moldura;
+}
+
+function lerMoldura() {
+  const reserva = MOLDURA[lerTema()];
+  const estilo = getComputedStyle(document.documentElement);
+  const token = (nome, padrao) => estilo.getPropertyValue(nome).trim() || padrao;
+
+  return {
+    grade: token('--borda', reserva.grade),
+    eixo: token('--borda-forte', reserva.eixo),
+    tintaSuave: token('--texto-suave', reserva.tintaSuave),
+    superficie: token('--superficie', reserva.superficie),
+    destaque: token('--destaque', reserva.destaque),
+  };
 }

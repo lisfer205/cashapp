@@ -116,8 +116,14 @@
 }
 
 .nav-inferior__icone {
-  font-size: 19px;
+  display: grid;
+  place-items: center;
   line-height: 1;
+}
+
+/* O item da tela atual ganha traço um pouco mais grosso. */
+.nav-inferior__item[aria-current='page'] .icone {
+  stroke-width: 2.3;
 }
 
 /* ---------------------------------------------------------------
@@ -219,8 +225,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  font-size: 16px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
 }
 
@@ -525,14 +531,14 @@
 }
 
 .item__icone {
-  width: 38px;
+  width: 32px;
   height: 38px;
-  border-radius: 11px;
   display: grid;
   place-items: center;
-  font-size: 17px;
   flex-shrink: 0;
-  /* A cor de fundo vem inline, da categoria. */
+  /* Só o traço, sem fundo. A cor vem inline (a da categoria);
+     sem ela, fica a cor de destaque do tema. */
+  color: var(--destaque);
 }
 
 .item__texto {
@@ -541,6 +547,8 @@
 }
 
 .item__titulo {
+  /* Pode vir como <span> (dentro de botão): uma linha cada. */
+  display: block;
   font-size: 14.5px;
   font-weight: 550;
   overflow: hidden;
@@ -549,6 +557,8 @@
 }
 
 .item__subtitulo {
+  /* Pode vir como <span> (dentro de botão): uma linha cada. */
+  display: block;
   font-size: 12.5px;
   color: var(--texto-suave);
   margin-top: 1px;
@@ -588,9 +598,11 @@
 }
 
 .vazio__icone {
-  font-size: 34px;
-  margin-bottom: 10px;
-  opacity: 0.65;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+  color: var(--destaque);
+  opacity: 0.75;
 }
 
 .vazio__titulo {
@@ -769,15 +781,17 @@
 }
 
 .menu__icone {
-  font-size: 19px;
   width: 26px;
-  text-align: center;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
+  color: var(--destaque);
 }
 
 .menu__seta {
   color: var(--texto-suave);
-  font-size: 17px;
+  display: grid;
+  place-items: center;
 }
 
 /* ---------------------------------------------------------------
@@ -1081,8 +1095,9 @@
     background: var(--destaque-fundo);
   }
 
-  .nav-inferior__icone {
-    font-size: 16px;
+  .nav-inferior__icone .icone {
+    width: 18px;
+    height: 18px;
   }
 
   .fab {
@@ -1132,18 +1147,21 @@
   flex-shrink: 0;
   width: 38px;
   height: 38px;
+  display: grid;
+  place-items: center;
   border: none;
   background: none;
+  color: var(--texto-suave);
   border-radius: var(--raio-pequeno);
   cursor: pointer;
-  font-size: 15px;
-  opacity: 0.45;
+  opacity: 0.6;
   transition: opacity 0.12s ease, background-color 0.12s ease;
 }
 
 .item__excluir:hover {
   opacity: 1;
-  background: var(--superficie-2);
+  color: var(--perigo);
+  background: var(--perigo-fundo);
 }
 
 /* ---------------------------------------------------------------
@@ -1184,4 +1202,236 @@
   font-size: 12.5px;
   color: var(--texto-suave);
   margin: 2px 0 5px;
+}
+
+/* ---------------------------------------------------------------
+   Ícones (ver components/Icone.jsx)
+   --------------------------------------------------------------- */
+
+.icone {
+  flex-shrink: 0;
+}
+
+/* Ícone no meio de uma linha de texto: acompanha a linha. */
+.icone--no-texto,
+.ranking__icone {
+  display: inline-block;
+  vertical-align: -0.18em;
+  margin-right: 6px;
+}
+
+.ranking__icone {
+  color: var(--texto-suave);
+}
+
+/* Pastilhas com ícone (ex.: "Limpar") alinham ícone e texto. */
+.pastilha .icone {
+  display: inline-block;
+  vertical-align: -0.15em;
+  margin-right: 3px;
+}
+
+/* ---------------------------------------------------------------
+   Seletor de ícone (categorias e metas)
+   --------------------------------------------------------------- */
+
+.seletor-icone {
+  border: none;
+  padding: 0;
+  min-width: 0;
+}
+
+.seletor-icone__grupo + .seletor-icone__grupo {
+  margin-top: 10px;
+}
+
+.seletor-icone__titulo {
+  font-size: 12px;
+  color: var(--texto-suave);
+  margin: 6px 0 6px;
+}
+
+.seletor-icone__grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  gap: 6px;
+}
+
+.seletor-icone__opcao {
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.seletor-icone__opcao:hover {
+  color: var(--texto);
+  border-color: var(--borda-forte);
+}
+
+.seletor-icone__opcao[aria-pressed='true'] {
+  color: var(--destaque);
+  border-color: var(--destaque);
+  background: var(--superficie-2);
+}
+
+.seletor-icone__opcao[aria-pressed='true'] .icone {
+  stroke-width: 2.3;
+}
+
+/* ---------------------------------------------------------------
+   Aparência (Configurações): miniaturas dos temas e cores
+   --------------------------------------------------------------- */
+
+.aparencia__rotulo {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--texto-suave);
+  margin: 4px 0 10px;
+}
+
+.aparencia__rotulo + .modos {
+  margin-bottom: 20px;
+}
+
+.modos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+}
+
+.modo {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 8px 8px 10px;
+  border: 1.5px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  text-align: left;
+  color: var(--texto);
+  transition: border-color 0.12s ease;
+}
+
+.modo:hover {
+  border-color: var(--borda-forte);
+}
+
+.modo[aria-pressed='true'] {
+  border-color: var(--destaque);
+  box-shadow: 0 0 0 1px var(--destaque);
+}
+
+.modo__nome {
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.modo__descricao {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--texto-suave);
+}
+
+/* Miniatura: um cartão e um botão, nas cores do tema. */
+.miniatura {
+  position: relative;
+  display: block;
+  height: 62px;
+  border-radius: 9px;
+  overflow: hidden;
+  padding: 8px;
+  /* Contorno discreto: o Claro sobre fundo claro sumiria. */
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.25);
+}
+
+.miniatura__cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 6px;
+  width: 78%;
+}
+
+.miniatura__linha {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+}
+
+.miniatura__botao {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+/* Automático: metade de cada, lado a lado. */
+.miniatura--dupla {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 0;
+}
+
+.miniatura--dupla > .miniatura {
+  border-radius: 0;
+  box-shadow: none;
+  height: 100%;
+}
+
+.miniatura--dupla .miniatura__cartao {
+  width: 100%;
+}
+
+.destaques {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 4px;
+}
+
+.destaque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 64px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--texto-suave);
+}
+
+.destaque__bolinha {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition: transform 0.12s ease;
+}
+
+.destaque:hover .destaque__bolinha {
+  transform: scale(1.07);
+}
+
+.destaque[aria-pressed='true'] .destaque__bolinha {
+  box-shadow: 0 0 0 3px var(--superficie), 0 0 0 5px var(--texto);
+}
+
+.destaque[aria-pressed='true'] {
+  color: var(--texto);
+}
+
+.destaque__nome {
+  font-size: 12px;
+  font-weight: 550;
 }

@@ -13,6 +13,7 @@
  * ===============================================================
  */
 
+import { DESTAQUES, MODOS } from '../../lib/aparencia.js';
 import { CHAVES_DE_TIPO, usosPadrao, usosPossiveis } from './formas.js';
 import { ErroHttp } from './erros.js';
 import {
@@ -239,7 +240,7 @@ export function validarCategoria(bruto) {
   return {
     tipo,
     nome: texto(dados.nome, 'o nome da categoria', { min: 1, max: 40 }),
-    icone: texto(dados.icone, 'o ícone', { max: 8, obrigatorio: false }) ?? '📌',
+    icone: texto(dados.icone, 'o ícone', { max: 40, obrigatorio: false }) ?? 'alfinete',
     cor: corHex(dados.cor, 'a cor', '#7b8794'),
     /**
      * Natureza (essencial / desejo / investimento) so existe em
@@ -358,7 +359,7 @@ export function validarMeta(bruto, { perfisIds }) {
 
   return {
     nome: texto(dados.nome, 'o nome da meta', { min: 1, max: 60 }),
-    icone: texto(dados.icone, 'o ícone', { max: 8, obrigatorio: false }) ?? '⭐',
+    icone: texto(dados.icone, 'o ícone', { max: 40, obrigatorio: false }) ?? 'estrela',
     tipo: opcao(dados.tipo, 'o tipo da meta', TIPOS_DE_META, 'sonho'),
     valor_alvo: inteiro(dados.valor_alvo, 'o valor da meta', { min: 1, max: VALOR_MAXIMO }),
     valor_acumulado: inteiro(dados.valor_acumulado, 'o valor já guardado', {
@@ -634,5 +635,19 @@ export function validarPerfil(bruto) {
   return {
     nome: texto(dados.nome, 'o nome', { min: 2, max: 40 }),
     avatar_cor: corHex(dados.avatar_cor, 'a cor', '#2a78d6'),
+  };
+}
+
+/**
+ * Aparência do app (modo e cor de destaque) escolhida pela pessoa.
+ * Lista fechada: um valor inventado seria gravado no perfil e
+ * chegaria aos outros aparelhos dela.
+ */
+export function validarAparencia(bruto) {
+  const dados = corpoObjeto(bruto);
+
+  return {
+    modo: opcao(dados.modo, 'o modo', Object.keys(MODOS)),
+    destaque: opcao(dados.destaque, 'a cor de destaque', Object.keys(DESTAQUES)),
   };
 }

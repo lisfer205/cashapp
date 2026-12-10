@@ -26,6 +26,7 @@
 import { useDados } from '../store/dados.js';
 import { usePwa } from '../store/pwa.js';
 import Aviso from './Aviso.jsx';
+import Icone from './Icone.jsx';
 
 function plural(n, um, varios) {
   return `${n} ${n === 1 ? um : varios}`;
@@ -140,7 +141,8 @@ export function SeloDeEnvio() {
     if (!desatualizado) return null;
     return (
       <div className="selo-envio selo-envio--espera" role="status" aria-live="polite">
-        <span aria-hidden="true">⏸</span> Sem internet
+        <Icone nome="sem_internet" tamanho={15} />
+        Sem internet
         {contato ? ` · dados de ${quandoFoi(contato)}` : ''}
       </div>
     );
@@ -156,7 +158,8 @@ export function SeloDeEnvio() {
     >
       {semConexao ? (
         <>
-          <span aria-hidden="true">⏸</span> Sem conexão ·{' '}
+          <Icone nome="sem_internet" tamanho={15} />
+          Sem conexão ·{' '}
           {plural(pendentes, 'alteração aguardando', 'alterações aguardando')}
         </>
       ) : (

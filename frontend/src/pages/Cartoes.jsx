@@ -25,6 +25,7 @@ import {
 import { hoje as hojeDeVerdade, formatarCompetencia, formatarData } from '../lib/datas.js';
 import { dinheiro, percentual, pluralizar } from '../lib/formato.js';
 import { formasAtivas, podeFazer, porId, useDados } from '../store/dados.js';
+import Icone from '../components/Icone.jsx';
 
 const ROTULO_DO_TIPO = {
   cartao_credito: 'Cartão de crédito',
@@ -36,12 +37,12 @@ const ROTULO_DO_TIPO = {
 };
 
 const ICONE_DO_TIPO = {
-  cartao_credito: '💳',
-  cartao_debito: '🏧',
-  pix: '⚡',
-  dinheiro: '💵',
-  vale_refeicao: '🍽️',
-  vale_alimentacao: '🛒',
+  cartao_credito: 'cartao',
+  cartao_debito: 'carteira',
+  pix: 'raio',
+  dinheiro: 'cedulas',
+  vale_refeicao: 'talheres',
+  vale_alimentacao: 'carrinho',
 };
 
 export default function Cartoes() {
@@ -77,7 +78,7 @@ export default function Cartoes() {
 
       {formas.length === 0 ? (
         <ListaVazia
-          icone="💳"
+          icone="cartao"
           titulo="Nenhuma forma de pagamento"
           texto={
             admin
@@ -123,8 +124,8 @@ export default function Cartoes() {
                       onClick={() => admin && setEditando(forma)}
                       disabled={!admin}
                     >
-                      <span className="item__icone" style={{ background: 'var(--superficie-2)' }}>
-                        {ICONE_DO_TIPO[forma.tipo] ?? '💠'}
+                      <span className="item__icone" style={{ color: 'var(--destaque)' }}>
+                        <Icone nome={ICONE_DO_TIPO[forma.tipo]} padrao="carteira" tamanho={22} />
                       </span>
                       <span className="item__texto">
                         <span className="item__titulo">{forma.nome}</span>
@@ -172,8 +173,8 @@ function CartaoDeCredito({ cartao, todosOsCartoes, lancamentos, hoje, moeda, aoA
     <div className="cartao">
       <div className="entre" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
-          <span className="item__icone" style={{ background: 'var(--superficie-2)' }}>
-            💳
+          <span className="item__icone" style={{ color: 'var(--destaque)' }}>
+            <Icone nome="cartao" tamanho={24} />
           </span>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 16, fontWeight: 600 }}>{cartao.nome}</div>
@@ -198,7 +199,7 @@ function CartaoDeCredito({ cartao, todosOsCartoes, lancamentos, hoje, moeda, aoA
             onClick={aoEditar}
             aria-label={`Editar ${cartao.nome}`}
           >
-            ✎
+            <Icone nome="editar" tamanho={17} />
           </button>
         )}
       </div>
@@ -354,11 +355,9 @@ function DetalheDoCartao({ cartao, todosOsCartoes, aoFechar }) {
                       <div className="item">
                         <span
                           className="item__icone"
-                          style={{
-                            background: categoria ? `${categoria.cor}22` : 'var(--superficie-2)',
-                          }}
+                          style={categoria ? { color: categoria.cor } : undefined}
                         >
-                          {categoria?.icone ?? '📌'}
+                          <Icone nome={categoria?.icone} tamanho={22} />
                         </span>
                         <span className="item__texto">
                           <span className="item__titulo">{item.descricao}</span>

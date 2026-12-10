@@ -23,7 +23,7 @@ export default function ExigePermissao({ chave, children }) {
 
   return (
     <ListaVazia
-      icone="🔒"
+      icone="cadeado"
       titulo="Você não tem acesso a esta área"
       texto="Peça a quem administra o grupo para liberar, se precisar."
       acao={

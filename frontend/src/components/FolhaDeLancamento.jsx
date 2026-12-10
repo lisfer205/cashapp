@@ -324,7 +324,7 @@ export default function FolhaDeLancamento({ aoFechar, lancamento }) {
             <option value="">Escolha uma categoria</option>
             {categorias.map((categoria) => (
               <option key={categoria.id} value={categoria.id}>
-                {categoria.icone} {categoria.nome}
+                {categoria.nome}
               </option>
             ))}
           </select>

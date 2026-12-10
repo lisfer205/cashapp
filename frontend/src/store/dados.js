@@ -215,6 +215,13 @@ export const useDados = create((definir, obter) => ({
     );
   },
 
+  /** Modo e cor de destaque desta pessoa (ver store/aparencia.js). */
+  async salvarAparencia(aparencia) {
+    return obter()._escrever(() =>
+      pedir('/api/eu/aparencia', { metodo: 'PATCH', corpo: aparencia }),
+    );
+  },
+
   async salvarGrupo(dados) {
     return obter()._escrever(() => pedir('/api/grupo', { metodo: 'PATCH', corpo: dados }));
   },

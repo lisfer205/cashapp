@@ -25,21 +25,21 @@ import { percentualEntre, ratear, somarPor } from './dinheiro.js';
 
 export const TIPOS_DE_PATRIMONIO = {
   // ---- Financeiro ----
-  poupanca: { rotulo: 'Poupança', familia: 'financeiro', icone: '🏦' },
-  cdb: { rotulo: 'CDB', familia: 'financeiro', icone: '📄' },
-  tesouro_direto: { rotulo: 'Tesouro Direto', familia: 'financeiro', icone: '🏛️' },
-  acoes: { rotulo: 'Ações', familia: 'financeiro', icone: '📈' },
-  fiis: { rotulo: 'Fundos imobiliários', familia: 'financeiro', icone: '🏢' },
-  fundos: { rotulo: 'Fundos', familia: 'financeiro', icone: '📊' },
-  criptomoedas: { rotulo: 'Criptomoedas', familia: 'financeiro', icone: '🪙' },
-  previdencia: { rotulo: 'Previdência', familia: 'financeiro', icone: '👵' },
+  poupanca: { rotulo: 'Poupança', familia: 'financeiro', icone: 'cofrinho' },
+  cdb: { rotulo: 'CDB', familia: 'financeiro', icone: 'documento' },
+  tesouro_direto: { rotulo: 'Tesouro Direto', familia: 'financeiro', icone: 'banco' },
+  acoes: { rotulo: 'Ações', familia: 'financeiro', icone: 'grafico' },
+  fiis: { rotulo: 'Fundos imobiliários', familia: 'financeiro', icone: 'predio' },
+  fundos: { rotulo: 'Fundos', familia: 'financeiro', icone: 'pizza_grafico' },
+  criptomoedas: { rotulo: 'Criptomoedas', familia: 'financeiro', icone: 'bitcoin' },
+  previdencia: { rotulo: 'Previdência', familia: 'financeiro', icone: 'guarda_chuva' },
 
   // ---- Fisico ----
-  imovel: { rotulo: 'Imóvel', familia: 'fisico', icone: '🏠' },
-  veiculo: { rotulo: 'Veículo', familia: 'fisico', icone: '🚗' },
-  eletronicos: { rotulo: 'Eletrônicos', familia: 'fisico', icone: '💻' },
-  joias: { rotulo: 'Joias', familia: 'fisico', icone: '💍' },
-  outros_bens: { rotulo: 'Outros bens', familia: 'fisico', icone: '📦' },
+  imovel: { rotulo: 'Imóvel', familia: 'fisico', icone: 'casa' },
+  veiculo: { rotulo: 'Veículo', familia: 'fisico', icone: 'carro' },
+  eletronicos: { rotulo: 'Eletrônicos', familia: 'fisico', icone: 'notebook' },
+  joias: { rotulo: 'Joias', familia: 'fisico', icone: 'joia' },
+  outros_bens: { rotulo: 'Outros bens', familia: 'fisico', icone: 'pacote' },
 };
 
 export function familiaDoTipo(tipo) {

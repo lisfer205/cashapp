@@ -15,6 +15,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import Icone from './Icone.jsx';
 
 export default function Folha({ titulo, aoFechar, children, rodape }) {
   const painel = useRef(null);
@@ -72,7 +73,7 @@ export default function Folha({ titulo, aoFechar, children, rodape }) {
         <div className="folha__cabecalho">
           <h2 className="folha__titulo">{titulo}</h2>
           <button type="button" className="folha__fechar" onClick={aoFechar} aria-label="Fechar">
-            ✕
+            <Icone nome="fechar" tamanho={18} />
           </button>
         </div>
 

@@ -1,42 +1,32 @@
 /**
- * Alterna entre tema claro e escuro.
+ * Atalho para alternar entre claro e escuro.
  *
- * Cuida sozinho de aplicar o tema no documento e de memorizar a
- * escolha. Quem nunca escolheu nada continua seguindo o tema do
- * sistema operacional — nao forcamos uma preferencia.
+ * A escolha completa (Automático, Preto, Sépia e a cor de
+ * destaque) fica em Configurações → Aparência. Este botão só
+ * inverte a família: de um tema escuro vai para o Claro, de um
+ * claro vai para o Escuro, mantendo a cor de destaque. E, como lá,
+ * grava no perfil da pessoa quando ela já está no grupo.
  */
 
-import { useEffect, useState } from 'react';
-
-function temaEmUso() {
-  const escolhido = document.documentElement.getAttribute('data-tema');
-  if (escolhido === 'claro' || escolhido === 'escuro') return escolhido;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
-}
+import { useTemaAtual } from '../lib/paleta.js';
+import { useAparencia } from '../store/aparencia.js';
+import Icone from './Icone.jsx';
 
 export default function BotaoTema({ flutuante = false }) {
-  const [tema, setTema] = useState(temaEmUso);
+  const base = useTemaAtual();
+  const escolher = useAparencia((s) => s.escolher);
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-tema', tema);
-    try {
-      localStorage.setItem('cashapp:tema', tema);
-    } catch {
-      // Sem localStorage o tema so nao persiste entre visitas.
-    }
-  }, [tema]);
-
-  const proximo = tema === 'escuro' ? 'claro' : 'escuro';
+  const proximo = base === 'escuro' ? 'claro' : 'escuro';
 
   return (
     <button
       type="button"
       className={`botao ${flutuante ? 'botao-tema-flutuante' : ''}`}
-      onClick={() => setTema(proximo)}
+      onClick={() => escolher({ modo: proximo })}
       aria-label={`Mudar para o tema ${proximo}`}
       title={`Tema ${proximo}`}
     >
-      {tema === 'escuro' ? '☀️' : '🌙'}
+      <Icone nome={base === 'escuro' ? 'sol' : 'lua'} tamanho={18} />
     </button>
   );
 }

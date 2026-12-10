@@ -44,7 +44,7 @@ import TelaCabecalho from '../components/TelaCabecalho.jsx';
 import { adicionarMeses, fimDoMes, formatarData, hoje as hojeDeVerdade } from '../lib/datas.js';
 import { totaisDeEmprestimos } from '../lib/emprestimos.js';
 import { dinheiro, dinheiroCurto, formatarCompetencia, percentual } from '../lib/formato.js';
-import { MOLDURA, corDoPerfil, useTemaAtual } from '../lib/paleta.js';
+import { corDoPerfil, useMoldura, useTemaAtual } from '../lib/paleta.js';
 import {
   TIPOS_DE_PATRIMONIO,
   patrimonioLiquido,
@@ -55,6 +55,7 @@ import {
   valorEm,
 } from '../lib/patrimonio.js';
 import { ativos, perfisAtivos, podeFazer, useDados } from '../store/dados.js';
+import Icone from '../components/Icone.jsx';
 
 /** Saldo em aberto dos empréstimos numa data passada. */
 function emprestimosEm(emprestimos, data) {
@@ -123,7 +124,7 @@ export default function Patrimonio() {
   const ranking = useMemo(() => porBem(bens, hoje, perfis), [bens, hoje, perfis]);
 
   const temEstimativa = bens.some((bem) => valorEhEstimado(bem, hoje));
-  const cores = MOLDURA[tema];
+  const cores = useMoldura();
 
   return (
     <>
@@ -141,7 +142,7 @@ export default function Patrimonio() {
 
       {bens.length === 0 && liquido.dividas === 0 && liquido.aReceber === 0 ? (
         <ListaVazia
-          icone="🏦"
+          icone="cofrinho"
           titulo="Nenhum bem cadastrado"
           texto="Cadastre investimentos, imóveis e veículos para acompanhar seu patrimônio líquido."
           acao={
@@ -303,8 +304,8 @@ export default function Patrimonio() {
                       onClick={() => admin && setEditando(bem)}
                       disabled={!admin}
                     >
-                      <span className="item__icone" style={{ background: 'var(--superficie-2)' }}>
-                        {info?.icone ?? '📦'}
+                      <span className="item__icone" style={{ color: 'var(--destaque)' }}>
+                        <Icone nome={info?.icone} padrao="pacote" tamanho={22} />
                       </span>
 
                       <span className="item__texto">
@@ -450,7 +451,7 @@ function FolhaDeBem({ bem, aoFechar }) {
                 .filter(([, info]) => info.familia === 'financeiro')
                 .map(([valor, info]) => (
                   <option key={valor} value={valor}>
-                    {info.icone} {info.rotulo}
+                    {info.rotulo}
                   </option>
                 ))}
             </optgroup>
@@ -459,7 +460,7 @@ function FolhaDeBem({ bem, aoFechar }) {
                 .filter(([, info]) => info.familia === 'fisico')
                 .map(([valor, info]) => (
                   <option key={valor} value={valor}>
-                    {info.icone} {info.rotulo}
+                    {info.rotulo}
                   </option>
                 ))}
             </optgroup>

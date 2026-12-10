@@ -18,6 +18,7 @@ import { hoje as hojeDeVerdade } from '../lib/datas.js';
 import { patrimonioLiquido } from '../lib/patrimonio.js';
 import { cartoesDeCredito, podeFazer, useDados } from '../store/dados.js';
 import { usePwa } from '../store/pwa.js';
+import Icone from '../components/Icone.jsx';
 
 export default function Mais() {
   const estado = useDados();
@@ -40,7 +41,7 @@ export default function Mais() {
   const itens = [
     {
       para: '/cartoes',
-      icone: '💳',
+      icone: 'cartao',
       rotulo: 'Contas e cartões',
       detalhe:
         cartoes.length > 0
@@ -49,13 +50,13 @@ export default function Mais() {
     },
     podeFazer(estado, 'ver_patrimonio') && {
       para: '/patrimonio',
-      icone: '🏦',
+      icone: 'cofrinho',
       rotulo: 'Patrimônio',
       detalhe: dinheiro(liquido.liquido, moeda),
     },
     podeFazer(estado, 'ver_emprestimos') && {
       para: '/emprestimos',
-      icone: '🤝',
+      icone: 'mao_moedas',
       rotulo: 'Empréstimos',
       detalhe:
         emprestimos.aReceber > 0 || emprestimos.aPagar > 0
@@ -64,7 +65,7 @@ export default function Mais() {
     },
     {
       para: '/configuracoes',
-      icone: '⚙️',
+      icone: 'configuracoes',
       rotulo: 'Configurações',
       detalhe: 'suas permissões, e o resto se você puder',
     },
@@ -96,7 +97,7 @@ export default function Mais() {
           style={{ width: '100%', marginBottom: 16 }}
           onClick={instalar}
         >
-          📲 Instalar o app neste aparelho
+          <Icone nome="celular" tamanho={18} /> Instalar o app neste aparelho
         </button>
       )}
 
@@ -105,14 +106,14 @@ export default function Mais() {
           {itens.map((item) => (
             <Link key={item.para} to={item.para} className="menu__item">
               <span className="menu__icone" aria-hidden="true">
-                {item.icone}
+                <Icone nome={item.icone} />
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: 'block' }}>{item.rotulo}</span>
                 <span className="dispositivos__detalhe">{item.detalhe}</span>
               </span>
               <span className="menu__seta" aria-hidden="true">
-                ›
+                <Icone nome="seta" tamanho={18} />
               </span>
             </Link>
           ))}

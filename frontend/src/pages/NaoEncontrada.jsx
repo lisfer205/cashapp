@@ -5,7 +5,7 @@ import ListaVazia from '../components/ListaVazia.jsx';
 export default function NaoEncontrada() {
   return (
     <ListaVazia
-      icone="🧭"
+      icone="bussola"
       titulo="Página não encontrada"
       texto="O endereço que você tentou abrir não existe neste app."
       acao={

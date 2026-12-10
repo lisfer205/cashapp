@@ -4,11 +4,14 @@
  * Nunca só "nenhum registro": um estado vazio bom explica o que
  * aquela tela faz e como colocar o primeiro item lá.
  */
-export default function ListaVazia({ icone = '📋', titulo, texto, acao }) {
+
+import Icone from './Icone.jsx';
+
+export default function ListaVazia({ icone = 'lista', titulo, texto, acao }) {
   return (
     <div className="vazio">
       <div className="vazio__icone" aria-hidden="true">
-        {icone}
+        <Icone nome={icone} tamanho={36} traco={1.6} />
       </div>
       <div className="vazio__titulo">{titulo}</div>
       {texto && <p className="vazio__texto">{texto}</p>}

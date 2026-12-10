@@ -22,9 +22,9 @@ import { adicionarMeses, diferencaEmMeses, hoje as hojeDeVerdade } from './datas
 import { percentualDe, percentualEntre, somarPor } from './dinheiro.js';
 
 export const TIPOS_DE_META = {
-  sonho: { rotulo: 'Sonho', icone: '⭐' },
-  reserva_emergencia: { rotulo: 'Reserva de emergência', icone: '🛟' },
-  despesa_anual: { rotulo: 'Despesa anual', icone: '📅' },
+  sonho: { rotulo: 'Sonho', icone: 'estrela' },
+  reserva_emergencia: { rotulo: 'Reserva de emergência', icone: 'boia' },
+  despesa_anual: { rotulo: 'Despesa anual', icone: 'calendario' },
 };
 
 /**

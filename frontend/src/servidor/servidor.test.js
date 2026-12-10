@@ -1327,6 +1327,45 @@ teste('o convite pendente some quando a pessoa entra', async () => {
   conferirIgual(depois.convite_pendente, false, 'convite pendente');
 });
 
+teste('perfil nasce sem aparencia escolhida', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: membro });
+  conferirIgual(dados.perfil.aparencia, null, 'aparencia');
+});
+
+teste('membro escolhe a propria aparencia, sem permissao nenhuma', async () => {
+  const { status, dados } = await chamar('/api/eu/aparencia', {
+    metodo: 'PATCH',
+    perfil: membro,
+    corpo: { modo: 'preto', destaque: 'roxo' },
+  });
+  conferirIgual(status, 200, 'status');
+  conferirIgual(JSON.stringify(dados.item.aparencia), '{"modo":"preto","destaque":"roxo"}', 'resposta');
+
+  // Volta em /api/dados (que e o que o outro aparelho le)...
+  const { dados: meus } = await chamar('/api/dados', { perfil: membro });
+  conferirIgual(JSON.stringify(meus.perfil.aparencia), '{"modo":"preto","destaque":"roxo"}', 'gravado');
+
+  // ...e nao mexe na de mais ninguem.
+  const { dados: doAdmin } = await chamar('/api/dados', { perfil: admin });
+  conferirIgual(doAdmin.perfil.aparencia, null, 'admin intacto');
+});
+
+teste('aparencia recusa modo ou cor fora da lista', async () => {
+  const modo = await chamar('/api/eu/aparencia', {
+    metodo: 'PATCH',
+    perfil: membro,
+    corpo: { modo: 'neon', destaque: 'azul' },
+  });
+  conferirIgual(modo.status, 400, 'modo invalido');
+
+  const cor = await chamar('/api/eu/aparencia', {
+    metodo: 'PATCH',
+    perfil: membro,
+    corpo: { modo: 'claro', destaque: '#ff0000' },
+  });
+  conferirIgual(cor.status, 400, 'destaque invalido');
+});
+
 teste('qualquer um gera convite para outro aparelho seu', async () => {
   const { status, dados } = await chamar(`/api/perfis/${membro.id}/convite`, {
     metodo: 'POST',

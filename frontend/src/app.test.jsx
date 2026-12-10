@@ -269,7 +269,7 @@ describe('o indicador de envio', () => {
     const contato = new Date();
     contato.setHours(9, 5, 0, 0);
     mostrar({ desatualizado: true, contato: contato.toISOString() });
-    expect(screen.getByRole('status').textContent).toBe('⏸ Sem internet · dados de 09:05');
+    expect(screen.getByRole('status').textContent).toBe('Sem internet · dados de 09:05');
   });
 
   it('a hora dos dados: hoje, ontem, ou com a data', () => {

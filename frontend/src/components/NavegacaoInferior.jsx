@@ -10,13 +10,14 @@
  */
 
 import { NavLink } from 'react-router-dom';
+import Icone from './Icone.jsx';
 
 const ITENS = [
-  { para: '/', icone: '🏠', rotulo: 'Início', exato: true },
-  { para: '/lancamentos', icone: '📝', rotulo: 'Lançamentos' },
-  { para: '/resumos', icone: '📊', rotulo: 'Resumos' },
-  { para: '/metas', icone: '🎯', rotulo: 'Metas' },
-  { para: '/mais', icone: '⋯', rotulo: 'Mais' },
+  { para: '/', icone: 'inicio', rotulo: 'Início', exato: true },
+  { para: '/lancamentos', icone: 'lancamentos', rotulo: 'Lançamentos' },
+  { para: '/resumos', icone: 'resumos', rotulo: 'Resumos' },
+  { para: '/metas', icone: 'alvo', rotulo: 'Metas' },
+  { para: '/mais', icone: 'mais', rotulo: 'Mais' },
 ];
 
 export default function NavegacaoInferior() {
@@ -25,7 +26,7 @@ export default function NavegacaoInferior() {
       {ITENS.map((item) => (
         <NavLink key={item.para} to={item.para} end={item.exato} className="nav-inferior__item">
           <span className="nav-inferior__icone" aria-hidden="true">
-            {item.icone}
+            <Icone nome={item.icone} tamanho={22} />
           </span>
           {item.rotulo}
         </NavLink>

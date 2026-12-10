@@ -20,6 +20,8 @@
  * passar o mouse para ser lido.
  */
 
+import Icone from './Icone.jsx';
+
 export default function Ranking({ itens, total, formatarValor, vazio }) {
   if (itens.length === 0) {
     return <p className="campo__dica">{vazio ?? 'Nada neste período.'}</p>;
@@ -36,7 +38,9 @@ export default function Ranking({ itens, total, formatarValor, vazio }) {
         <div className="ranking__linha" key={item.chave}>
           <div className="ranking__topo">
             <span className="ranking__nome">
-              {item.icone ? `${item.icone} ` : ''}
+              {item.icone && (
+                <Icone nome={item.icone} tamanho={16} cor={item.corDoIcone} className="ranking__icone" />
+              )}
               {item.nome}
             </span>
             <span className="ranking__valor">{formatarValor(item.valor)}</span>

@@ -141,7 +141,7 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
           >
             {catalogo.map((t) => (
               <option key={t.chave} value={t.chave}>
-                {t.icone} {t.rotulo}
+                {t.rotulo}
               </option>
             ))}
           </select>

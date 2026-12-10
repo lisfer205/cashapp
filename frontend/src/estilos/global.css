@@ -124,15 +124,21 @@ button {
 }
 
 /* ---------------------------------------------------------------
-   3. Tokens — tema escuro
+   3. Tokens — tema escuro, temas especiais e cores de destaque
 
-   Precisa aparecer duas vezes:
-     a) quando o sistema pede escuro e o usuario nao escolheu nada
-     b) quando o usuario escolheu escuro explicitamente
+   Os atributos no <html> vêm de src/lib/aparencia.js (e, antes
+   da primeira pintura, de public/tema-inicial.js):
+     data-base      claro | escuro   — a família do tema
+     data-tema      claro | escuro | preto | sepia
+     data-destaque  verde | azul | roxo | rosa | laranja | petroleo | grafite
+
+   O escuro aparece duas vezes:
+     a) sem nenhum atributo (o script não rodou): segue o sistema
+     b) data-base="escuro": vale para o Escuro e para o Preto
    --------------------------------------------------------------- */
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-tema="claro"]) {
+  :root:not([data-base]) {
     color-scheme: dark;
 
     --fundo: #0e1216;
@@ -160,7 +166,7 @@ button {
   }
 }
 
-:root[data-tema="escuro"] {
+:root[data-base="escuro"] {
   color-scheme: dark;
 
   --fundo: #0e1216;
@@ -185,6 +191,126 @@ button {
   --perigo-fundo: #3a1c1a;
 
   --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* --- Preto: o escuro com preto de verdade. Em tela OLED, pixel
+   preto fica apagado — gasta menos bateria. --- */
+
+:root[data-tema="preto"] {
+  --fundo: #000000;
+  --superficie: #0b0b0c;
+  --superficie-2: #17181a;
+  --borda: #222427;
+  --borda-forte: #36393e;
+  --sombra: none;
+}
+
+/* --- Sépia: o claro em tons de papel. --- */
+
+:root[data-tema="sepia"] {
+  --fundo: #f4ecdf;
+  --superficie: #fbf6ee;
+  --superficie-2: #efe5d4;
+  --borda: #e2d6c2;
+  --borda-forte: #cdbfa6;
+  --texto: #2b2217;
+  --texto-suave: #6b5c48;
+  --sombra: 0 1px 2px rgba(60, 40, 10, 0.06), 0 8px 24px -12px rgba(60, 40, 10, 0.2);
+}
+
+/* --- Cores de destaque ---
+
+   O verde é o padrão e já está nos tokens acima. Cada outra cor
+   tem dois jogos: um para os temas claros, outro para os escuros
+   (no escuro o destaque é mais claro e o texto do botão, escuro).
+   Todas verificadas a 4,5:1 contra as superfícies dos quatro temas
+   (ver o comentário em src/lib/aparencia.js).
+
+   As cores de SENTIDO (--sucesso, --alerta, --perigo) não mudam
+   com o destaque: verde continua sendo "dentro do limite". */
+
+:root[data-destaque="azul"]:not([data-base="escuro"]) {
+  --destaque: #1f62c9;
+  --destaque-forte: #184fa3;
+  --destaque-fundo: #e3edfb;
+  --destaque-texto: #ffffff;
+}
+
+:root[data-destaque="azul"][data-base="escuro"] {
+  --destaque: #6aa8ff;
+  --destaque-forte: #8dbcff;
+  --destaque-fundo: #142a47;
+  --destaque-texto: #061a33;
+}
+
+:root[data-destaque="roxo"]:not([data-base="escuro"]) {
+  --destaque: #6a48c2;
+  --destaque-forte: #5638a3;
+  --destaque-fundo: #eee9fa;
+  --destaque-texto: #ffffff;
+}
+
+:root[data-destaque="roxo"][data-base="escuro"] {
+  --destaque: #b39dff;
+  --destaque-forte: #c6b5ff;
+  --destaque-fundo: #2a2148;
+  --destaque-texto: #1a1036;
+}
+
+:root[data-destaque="rosa"]:not([data-base="escuro"]) {
+  --destaque: #bb2a68;
+  --destaque-forte: #9c2056;
+  --destaque-fundo: #fbe6ef;
+  --destaque-texto: #ffffff;
+}
+
+:root[data-destaque="rosa"][data-base="escuro"] {
+  --destaque: #ff8ab8;
+  --destaque-forte: #ffa6c8;
+  --destaque-fundo: #3d1a2a;
+  --destaque-texto: #33091b;
+}
+
+:root[data-destaque="laranja"]:not([data-base="escuro"]) {
+  --destaque: #b04f0a;
+  --destaque-forte: #8f4008;
+  --destaque-fundo: #fcebdc;
+  --destaque-texto: #ffffff;
+}
+
+:root[data-destaque="laranja"][data-base="escuro"] {
+  --destaque: #ffa45c;
+  --destaque-forte: #ffb97f;
+  --destaque-fundo: #3a2412;
+  --destaque-texto: #2e1503;
+}
+
+:root[data-destaque="petroleo"]:not([data-base="escuro"]) {
+  --destaque: #0e7280;
+  --destaque-forte: #0b5c68;
+  --destaque-fundo: #dff1f3;
+  --destaque-texto: #ffffff;
+}
+
+:root[data-destaque="petroleo"][data-base="escuro"] {
+  --destaque: #4fd1dc;
+  --destaque-forte: #77dde6;
+  --destaque-fundo: #0f3236;
+  --destaque-texto: #032426;
+}
+
+:root[data-destaque="grafite"]:not([data-base="escuro"]) {
+  --destaque: #3d4a56;
+  --destaque-forte: #2c3640;
+  --destaque-fundo: #e3e8ec;
+  --destaque-texto: #ffffff;
+}
+
+:root[data-destaque="grafite"][data-base="escuro"] {
+  --destaque: #c5d0da;
+  --destaque-forte: #dde5ec;
+  --destaque-fundo: #29333d;
+  --destaque-texto: #10161c;
 }
 
 /* ---------------------------------------------------------------
@@ -582,7 +708,10 @@ select.entrada {
 
 .aviso__icone {
   flex-shrink: 0;
-  line-height: 1.5;
+  display: grid;
+  place-items: center;
+  /* Centraliza com a primeira linha do texto (14px × 1,5). */
+  height: 21px;
 }
 
 /* --- Avatar do perfil --- */

@@ -68,7 +68,7 @@ export default function FolhaDeConvite({ nome, link, ehVoce, aoFechar }) {
             </button>
           )}
           <button type="button" className={podeCompartilhar ? 'botao' : 'botao botao--destaque'} onClick={copiar}>
-            {copiado ? 'Copiado ✓' : 'Copiar link'}
+            {copiado ? 'Copiado' : 'Copiar link'}
           </button>
         </div>
 

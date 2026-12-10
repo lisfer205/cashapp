@@ -42,6 +42,7 @@ import { dinheiro, dinheiroCurto, percentual, percentualComSinal } from '../lib/
 import { corDoPerfil, useTemaAtual } from '../lib/paleta.js';
 import { heatmapAnual, resumoComComparativo } from '../lib/resumos.js';
 import { configuracoes, useDados } from '../store/dados.js';
+import Icone from '../components/Icone.jsx';
 
 const ROTULO_DO_TIPO = {
   dia: 'Dia',
@@ -161,7 +162,7 @@ export default function Resumos() {
             onClick={() => setReferencia(deslocar(tipo, periodo.inicio, -1))}
             aria-label="Período anterior"
           >
-            ←
+            <Icone nome="anterior" tamanho={20} />
           </button>
           <strong style={{ fontSize: 15 }}>{periodo.rotulo}</strong>
           <button
@@ -171,7 +172,7 @@ export default function Resumos() {
             onClick={() => setReferencia(deslocar(tipo, periodo.inicio, 1))}
             aria-label="Próximo período"
           >
-            →
+            <Icone nome="proximo" tamanho={20} />
           </button>
         </div>
       )}
@@ -215,6 +216,7 @@ export default function Resumos() {
               chave: c.categoria_id ?? 'sem-categoria',
               nome: c.nome,
               icone: c.icone,
+              corDoIcone: c.cor,
               valor: c.total,
             }))}
             total={resumo.totalGasto}
@@ -299,7 +301,17 @@ function Aderencia({ aderencia, moeda }) {
       >
         <div className="entre">
           <span style={{ fontSize: 14, fontWeight: 550 }}>
-            {aderencia.dentroDoLimite ? '✅ Dentro do limite' : '⚠️ Limite estourado'}
+            {aderencia.dentroDoLimite ? (
+              <>
+                <Icone nome="ok" tamanho={16} cor="var(--sucesso)" className="icone--no-texto" />
+                Dentro do limite
+              </>
+            ) : (
+              <>
+                <Icone nome="alerta" tamanho={16} cor="var(--perigo)" className="icone--no-texto" />
+                Limite estourado
+              </>
+            )}
           </span>
           {!aderencia.dentroDoLimite && (
             <span className="numero" style={{ fontWeight: 650, color: 'var(--perigo)' }}>

@@ -26,57 +26,57 @@ export const USOS = ['pagamento', 'recebimento'];
 export const TIPOS_DE_FORMA = {
   conta_corrente: {
     rotulo: 'Conta corrente',
-    icone: '🏦',
+    icone: 'banco',
     usosPossiveis: ['pagamento', 'recebimento'],
     usosPadrao: ['pagamento', 'recebimento'],
   },
   poupanca: {
     rotulo: 'Poupança',
-    icone: '🐷',
+    icone: 'cofrinho',
     usosPossiveis: ['pagamento', 'recebimento'],
     usosPadrao: ['pagamento', 'recebimento'],
   },
   cartao_credito: {
     rotulo: 'Cartão de crédito',
-    icone: '💳',
+    icone: 'cartao',
     // Nao existe receber por cartao de credito.
     usosPossiveis: ['pagamento'],
     usosPadrao: ['pagamento'],
   },
   cartao_debito: {
     rotulo: 'Cartão de débito',
-    icone: '🏧',
+    icone: 'carteira',
     usosPossiveis: ['pagamento'],
     usosPadrao: ['pagamento'],
   },
   pix: {
     rotulo: 'PIX',
-    icone: '⚡',
+    icone: 'raio',
     usosPossiveis: ['pagamento', 'recebimento'],
     usosPadrao: ['pagamento', 'recebimento'],
   },
   dinheiro: {
     rotulo: 'Dinheiro',
-    icone: '💵',
+    icone: 'cedulas',
     usosPossiveis: ['pagamento', 'recebimento'],
     usosPadrao: ['pagamento', 'recebimento'],
   },
   carteira_digital: {
     rotulo: 'Carteira digital',
-    icone: '📱',
+    icone: 'celular',
     usosPossiveis: ['pagamento', 'recebimento'],
     usosPadrao: ['pagamento', 'recebimento'],
   },
   vale_refeicao: {
     rotulo: 'Vale-refeição',
-    icone: '🍽️',
+    icone: 'talheres',
     // Voce recebe o vale e paga com ele.
     usosPossiveis: ['pagamento', 'recebimento'],
     usosPadrao: ['pagamento', 'recebimento'],
   },
   vale_alimentacao: {
     rotulo: 'Vale-alimentação',
-    icone: '🛒',
+    icone: 'carrinho',
     usosPossiveis: ['pagamento', 'recebimento'],
     usosPadrao: ['pagamento', 'recebimento'],
   },

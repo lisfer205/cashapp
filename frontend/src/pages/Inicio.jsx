@@ -29,6 +29,7 @@ import { alertasDeLimite } from '../lib/limites.js';
 import { alertasDeMetas, progressoDaMeta, resumoDasMetas } from '../lib/metas.js';
 import { resumoDoPeriodo } from '../lib/resumos.js';
 import { cartoesDeCredito, configuracoes, podeFazer, useDados } from '../store/dados.js';
+import Icone from '../components/Icone.jsx';
 
 export default function Inicio() {
   const estado = useDados();
@@ -249,8 +250,8 @@ export default function Inicio() {
               {proximasFaturas.slice(0, 3).map((fatura) => (
                 <li key={fatura.codigo}>
                   <div className="item">
-                    <span className="item__icone" style={{ background: 'var(--superficie-2)' }}>
-                      💳
+                    <span className="item__icone">
+                      <Icone nome="cartao" tamanho={22} />
                     </span>
                     <div className="item__texto">
                       <div className="item__titulo">{fatura.cartao_nome}</div>
@@ -290,7 +291,12 @@ export default function Inicio() {
                   return (
                     <BarraDeProgresso
                       key={meta.id}
-                      rotulo={`${meta.icone ?? '⭐'} ${meta.nome}`}
+                      rotulo={
+                        <>
+                          <Icone nome={meta.icone} padrao="estrela" tamanho={15} className="icone--no-texto" />
+                          {meta.nome}
+                        </>
+                      }
                       valor={percentual(progresso.percentual)}
                       percentual={progresso.percentualNaBarra}
                       tom={prazo.alcancavel === false ? 'alerta' : 'destaque'}

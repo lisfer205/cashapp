@@ -38,6 +38,7 @@ import {
   perfilPorId,
 } from './modelo.js';
 import {
+  validarAparencia,
   validarAporte,
   validarAvaliacao,
   validarCategoria,
@@ -135,6 +136,9 @@ function resumoDePerfil(perfil, { incluirPermissoes = false } = {}) {
     papel: perfil.papel,
     ativo: perfil.ativo,
     convite_pendente: Boolean(perfil.convite),
+    // Null enquanto a pessoa nunca escolheu: cada aparelho fica com
+    // o que já tinha, em vez de ser forçado ao padrão.
+    aparencia: perfil.aparencia ?? null,
     ...(incluirPermissoes ? { permissoes: permissoesEfetivas(perfil) } : {}),
   };
 }
@@ -709,6 +713,18 @@ escrever('POST', '/api/eu/entrou', 'Novo aparelho conectado', ({ modelo, perfilI
   const { perfil } = exigirSessao(modelo, perfilId);
   perfil.convite = null;
   perfil.ultimo_acesso_em = gerar.agora();
+  return { status: 200, dados: { item: resumoDePerfil(perfil) } };
+});
+
+/**
+ * A pessoa escolhe a aparência do app para si.
+ *
+ * Sem permissão nenhuma de propósito: mexe só no próprio perfil,
+ * e só em gosto pessoal. Vale também para quem só pode ler.
+ */
+escrever('PATCH', '/api/eu/aparencia', 'Aparência do app', ({ modelo, perfilId, corpo }) => {
+  const { perfil } = exigirSessao(modelo, perfilId);
+  perfil.aparencia = validarAparencia(corpo);
   return { status: 200, dados: { item: resumoDePerfil(perfil) } };
 });
 

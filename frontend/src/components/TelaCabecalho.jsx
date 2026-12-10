@@ -6,6 +6,7 @@
  */
 
 import { useNavigate } from 'react-router-dom';
+import Icone from './Icone.jsx';
 
 export default function TelaCabecalho({ titulo, subtitulo, acoes, voltarPara }) {
   const navegar = useNavigate();
@@ -20,7 +21,7 @@ export default function TelaCabecalho({ titulo, subtitulo, acoes, voltarPara }) 
           onClick={() => navegar(voltarPara)}
           aria-label="Voltar"
         >
-          ←
+          <Icone nome="voltar" tamanho={18} />
         </button>
       )}
 

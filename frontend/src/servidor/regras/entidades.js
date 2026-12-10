@@ -14,6 +14,7 @@
  */
 
 import { DESTAQUES, MODOS } from '../../lib/aparencia.js';
+import { PREFIXO_DA_FOTO, TAMANHO_MAXIMO_DA_FOTO } from '../../lib/foto.js';
 import { CHAVES_DE_TIPO, usosPadrao, usosPossiveis } from './formas.js';
 import { ErroHttp } from './erros.js';
 import {
@@ -44,6 +45,11 @@ export const REGRAS_DE_ORCAMENTO = ['50-30-20', '50-15-35', 'personalizada'];
 export const MODOS_DE_DIVISAO = ['percentual_fixo', 'proporcional_renda'];
 
 export const TIPOS_DE_PATRIMONIO = [
+  // Os seis da tela (ver lib/patrimonio.js)...
+  'conta',
+  'investimento',
+  'objeto_valor',
+  // ...e os da versão anterior, que continuam valendo.
   'poupanca',
   'cdb',
   'tesouro_direto',
@@ -636,6 +642,30 @@ export function validarPerfil(bruto) {
     nome: texto(dados.nome, 'o nome', { min: 2, max: 40 }),
     avatar_cor: corHex(dados.avatar_cor, 'a cor', '#2a78d6'),
   };
+}
+
+/**
+ * Foto de perfil: a data URL JPEG que o aparelho já reduziu (ver
+ * lib/foto.js), ou null para tirar a foto.
+ *
+ * Só JPEG em base64, e com teto de tamanho: a foto viaja para o
+ * grupo inteiro a cada abertura do app, e um texto qualquer aqui
+ * viraria um <img src> nos aparelhos dos outros.
+ */
+export function validarFoto(bruto) {
+  const foto = corpoObjeto(bruto).foto;
+  if (foto === null || foto === undefined || foto === '') return null;
+
+  const valida =
+    typeof foto === 'string' &&
+    foto.startsWith(PREFIXO_DA_FOTO) &&
+    foto.length <= TAMANHO_MAXIMO_DA_FOTO &&
+    /^[A-Za-z0-9+/]+=*$/.test(foto.slice(PREFIXO_DA_FOTO.length));
+
+  if (!valida) {
+    throw new ErroHttp(400, 'Essa foto não pôde ser usada. Tente outra.', 'foto_invalida');
+  }
+  return foto;
 }
 
 /**

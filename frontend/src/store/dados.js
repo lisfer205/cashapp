@@ -215,6 +215,11 @@ export const useDados = create((definir, obter) => ({
     );
   },
 
+  /** Foto de perfil desta pessoa (data URL já reduzida, ou null). */
+  async salvarFoto(foto) {
+    return obter()._escrever(() => pedir('/api/eu/foto', { metodo: 'PATCH', corpo: { foto } }));
+  },
+
   /** Modo e cor de destaque desta pessoa (ver store/aparencia.js). */
   async salvarAparencia(aparencia) {
     return obter()._escrever(() =>

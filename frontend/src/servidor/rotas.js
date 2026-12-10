@@ -39,6 +39,7 @@ import {
 } from './modelo.js';
 import {
   validarAparencia,
+  validarFoto,
   validarAporte,
   validarAvaliacao,
   validarCategoria,
@@ -139,6 +140,7 @@ function resumoDePerfil(perfil, { incluirPermissoes = false } = {}) {
     // Null enquanto a pessoa nunca escolheu: cada aparelho fica com
     // o que já tinha, em vez de ser forçado ao padrão.
     aparencia: perfil.aparencia ?? null,
+    foto: perfil.foto ?? null,
     ...(incluirPermissoes ? { permissoes: permissoesEfetivas(perfil) } : {}),
   };
 }
@@ -725,6 +727,13 @@ escrever('POST', '/api/eu/entrou', 'Novo aparelho conectado', ({ modelo, perfilI
 escrever('PATCH', '/api/eu/aparencia', 'Aparência do app', ({ modelo, perfilId, corpo }) => {
   const { perfil } = exigirSessao(modelo, perfilId);
   perfil.aparencia = validarAparencia(corpo);
+  return { status: 200, dados: { item: resumoDePerfil(perfil) } };
+});
+
+/** A pessoa troca (ou tira) a própria foto. Sem permissão: é dela. */
+escrever('PATCH', '/api/eu/foto', 'Foto de perfil', ({ modelo, perfilId, corpo }) => {
+  const { perfil } = exigirSessao(modelo, perfilId);
+  perfil.foto = validarFoto(corpo);
   return { status: 200, dados: { item: resumoDePerfil(perfil) } };
 });
 

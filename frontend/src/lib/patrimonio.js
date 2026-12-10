@@ -23,24 +23,110 @@
 import { anosEntre } from './datas.js';
 import { percentualEntre, ratear, somarPor } from './dinheiro.js';
 
+/**
+ * Os tipos de bem.
+ *
+ * A tela de cadastro oferece só os SEIS tipos simples (os que têm
+ * `exemplo`), como numa planilha: dinheiro no banco, investimento,
+ * imóvel, veículo, objeto de valor, outro. Os tipos detalhados
+ * (CDB, ações, joias...) eram da versão anterior; continuam
+ * válidos para o que já foi cadastrado, e na tela entram no grupo
+ * simples indicado em `grupo`.
+ */
 export const TIPOS_DE_PATRIMONIO = {
-  // ---- Financeiro ----
-  poupanca: { rotulo: 'Poupança', familia: 'financeiro', icone: 'cofrinho' },
-  cdb: { rotulo: 'CDB', familia: 'financeiro', icone: 'documento' },
-  tesouro_direto: { rotulo: 'Tesouro Direto', familia: 'financeiro', icone: 'banco' },
-  acoes: { rotulo: 'Ações', familia: 'financeiro', icone: 'grafico' },
-  fiis: { rotulo: 'Fundos imobiliários', familia: 'financeiro', icone: 'predio' },
-  fundos: { rotulo: 'Fundos', familia: 'financeiro', icone: 'pizza_grafico' },
-  criptomoedas: { rotulo: 'Criptomoedas', familia: 'financeiro', icone: 'bitcoin' },
-  previdencia: { rotulo: 'Previdência', familia: 'financeiro', icone: 'guarda_chuva' },
+  // ---- Os seis da tela, nesta ordem ----
+  conta: {
+    rotulo: 'Dinheiro no banco',
+    familia: 'financeiro',
+    icone: 'banco',
+    grupo: 'conta',
+    exemplo: 'Ex.: Nubank, Itaú, poupança da Caixa',
+    rotuloValor: 'Quanto tem lá hoje',
+  },
+  investimento: {
+    rotulo: 'Investimento',
+    familia: 'financeiro',
+    icone: 'grafico',
+    grupo: 'investimento',
+    exemplo: 'Ex.: Tesouro Selic, CDB do Inter',
+    rotuloValor: 'Quanto tem lá hoje',
+  },
+  imovel: {
+    rotulo: 'Imóvel',
+    familia: 'fisico',
+    icone: 'casa',
+    grupo: 'imovel',
+    exemplo: 'Ex.: Apartamento',
+    rotuloValor: 'Quanto vale',
+  },
+  veiculo: {
+    rotulo: 'Veículo',
+    familia: 'fisico',
+    icone: 'carro',
+    grupo: 'veiculo',
+    exemplo: 'Ex.: Onix 2022',
+    rotuloValor: 'Quanto vale',
+  },
+  objeto_valor: {
+    rotulo: 'Objeto de valor',
+    familia: 'fisico',
+    icone: 'joia',
+    grupo: 'objeto_valor',
+    exemplo: 'Ex.: Notebook, aliança, bicicleta',
+    rotuloValor: 'Quanto vale',
+  },
+  outros_bens: {
+    rotulo: 'Outro',
+    familia: 'fisico',
+    icone: 'pacote',
+    grupo: 'outros_bens',
+    exemplo: 'Ex.: Dinheiro guardado em casa',
+    rotuloValor: 'Quanto vale',
+  },
 
-  // ---- Fisico ----
-  imovel: { rotulo: 'Imóvel', familia: 'fisico', icone: 'casa' },
-  veiculo: { rotulo: 'Veículo', familia: 'fisico', icone: 'carro' },
-  eletronicos: { rotulo: 'Eletrônicos', familia: 'fisico', icone: 'notebook' },
-  joias: { rotulo: 'Joias', familia: 'fisico', icone: 'joia' },
-  outros_bens: { rotulo: 'Outros bens', familia: 'fisico', icone: 'pacote' },
+  // ---- Da versão anterior (só para o que já existe) ----
+  poupanca: { rotulo: 'Poupança', familia: 'financeiro', icone: 'cofrinho', grupo: 'conta' },
+  cdb: { rotulo: 'CDB', familia: 'financeiro', icone: 'documento', grupo: 'investimento' },
+  tesouro_direto: { rotulo: 'Tesouro Direto', familia: 'financeiro', icone: 'banco', grupo: 'investimento' },
+  acoes: { rotulo: 'Ações', familia: 'financeiro', icone: 'grafico', grupo: 'investimento' },
+  fiis: { rotulo: 'Fundos imobiliários', familia: 'financeiro', icone: 'predio', grupo: 'investimento' },
+  fundos: { rotulo: 'Fundos', familia: 'financeiro', icone: 'pizza_grafico', grupo: 'investimento' },
+  criptomoedas: { rotulo: 'Criptomoedas', familia: 'financeiro', icone: 'bitcoin', grupo: 'investimento' },
+  previdencia: { rotulo: 'Previdência', familia: 'financeiro', icone: 'guarda_chuva', grupo: 'investimento' },
+  eletronicos: { rotulo: 'Eletrônicos', familia: 'fisico', icone: 'notebook', grupo: 'objeto_valor' },
+  joias: { rotulo: 'Joias', familia: 'fisico', icone: 'joia', grupo: 'objeto_valor' },
 };
+
+/** Os seis tipos que a tela oferece, na ordem. */
+export const TIPOS_SIMPLES = Object.keys(TIPOS_DE_PATRIMONIO).filter(
+  (tipo) => TIPOS_DE_PATRIMONIO[tipo].exemplo,
+);
+
+/** Em qual dos seis grupos da tela um bem aparece. */
+export function grupoDoTipo(tipo) {
+  return TIPOS_DE_PATRIMONIO[tipo]?.grupo ?? 'outros_bens';
+}
+
+/**
+ * Os bens agrupados como a tela mostra: um bloco por tipo simples,
+ * na ordem da tela, cada um com o total. Grupo vazio não aparece.
+ */
+export function bensPorGrupo(bens, data) {
+  return TIPOS_SIMPLES.map((grupo) => {
+    const itens = bens
+      .filter((bem) => grupoDoTipo(bem.tipo) === grupo)
+      .map((bem) => ({ bem, valor: valorEm(bem, data) }))
+      .sort((a, b) => b.valor - a.valor);
+
+    return {
+      grupo,
+      rotulo: TIPOS_DE_PATRIMONIO[grupo].rotulo,
+      icone: TIPOS_DE_PATRIMONIO[grupo].icone,
+      itens,
+      total: itens.reduce((soma, item) => soma + item.valor, 0),
+    };
+  }).filter((grupo) => grupo.itens.length > 0);
+}
 
 export function familiaDoTipo(tipo) {
   return TIPOS_DE_PATRIMONIO[tipo]?.familia ?? 'fisico';

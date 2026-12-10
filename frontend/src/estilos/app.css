@@ -1435,3 +1435,104 @@
   font-size: 12px;
   font-weight: 550;
 }
+
+/* ---------------------------------------------------------------
+   Escolha de tipo em botões grandes (patrimônio, formas de pagamento)
+   Mais rápido de tocar do que abrir uma lista, e o ícone já diz o
+   que é.
+   --------------------------------------------------------------- */
+
+.tipos-de-bem {
+  border: none;
+  padding: 0;
+  min-width: 0;
+}
+
+.tipos-de-bem__grade {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.tipo-de-bem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 78px;
+  padding: 10px 6px;
+  border: 1.5px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: center;
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+.tipo-de-bem:hover {
+  border-color: var(--borda-forte);
+  color: var(--texto);
+}
+
+.tipo-de-bem[aria-pressed='true'] {
+  border-color: var(--destaque);
+  color: var(--destaque);
+  background: var(--destaque-fundo);
+}
+
+.tipo-de-bem:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------
+   Cartão do perfil (Mais): foto tocável
+   --------------------------------------------------------------- */
+
+.perfil__foto {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 50%;
+}
+
+.perfil__camera {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--destaque);
+  color: var(--destaque-texto);
+  box-shadow: 0 0 0 2px var(--superficie);
+}
+
+.perfil__acoes {
+  display: flex;
+  gap: 16px;
+  margin-top: 6px;
+}
+
+/* Botão com cara de link: ação secundária, sem caixa em volta. */
+.link-botao {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--destaque);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.link-botao:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

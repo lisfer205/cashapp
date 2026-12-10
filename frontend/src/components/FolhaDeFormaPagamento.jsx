@@ -1,112 +1,84 @@
 /**
- * Cadastro e edição de forma de pagamento.
+ * Cadastro e edição de forma de pagamento (cartões e contas).
  *
- * Cartão de crédito tem muito mais campos que as outras formas —
- * eles só aparecem quando o tipo escolhido é crédito, para não
- * transformar "cadastrar dinheiro" num formulário de dez campos.
+ * O mínimo para o app funcionar, nada além:
+ *   - todas as formas: o tipo e o nome (e o banco, quando há banco)
+ *   - cartão de crédito: também o final do cartão e os dias de
+ *     fechamento e vencimento, que é o que monta as faturas
+ *
+ * Do número do cartão, só os 4 últimos dígitos. O número inteiro
+ * não serve para nada aqui e seria um risco guardado.
+ *
+ * Saíram da tela (versão anterior tinha): bandeira, limite,
+ * adicional, virtual, chave PIX, "para que serve" e "de quem é".
+ * Uma forma antiga que já tinha esses dados continua com eles:
+ * editar manda de volta o que a tela não mostra. Uma forma nova
+ * serve para pagar e receber conforme o tipo (ver regras/formas.js)
+ * e é do grupo.
  */
 
 import { useState } from 'react';
 
-import { BANDEIRAS } from '../lib/cartao.js';
-import { formasAtivas, perfisAtivos, useDados } from '../store/dados.js';
+import { useDados } from '../store/dados.js';
 import Aviso from './Aviso.jsx';
 import Campo from './Campo.jsx';
-import CampoValor from './CampoValor.jsx';
 import Folha from './Folha.jsx';
-
-const TIPOS_DE_CHAVE = [
-  { valor: 'cpf', rotulo: 'CPF' },
-  { valor: 'cnpj', rotulo: 'CNPJ' },
-  { valor: 'email', rotulo: 'E-mail' },
-  { valor: 'telefone', rotulo: 'Telefone' },
-  { valor: 'aleatoria', rotulo: 'Chave aleatória' },
-];
+import Icone from './Icone.jsx';
 
 const DIAS = Array.from({ length: 31 }, (_, i) => i + 1);
+
+/** Tipos sem banco por trás. */
+const SEM_BANCO = new Set(['dinheiro']);
 
 export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
   const estado = useDados();
   const { criar, atualizar, arquivar, salvando } = estado;
-
   const editando = Boolean(forma);
-  const moeda = estado.grupo?.moeda ?? 'BRL';
-  const perfis = perfisAtivos(estado);
 
-  // Cartões que podem ser titulares de um adicional.
-  const titulares = formasAtivas(estado).filter(
-    (f) => f.tipo === 'cartao_credito' && !f.cartao_adicional_de && f.id !== forma?.id,
-  );
-
-  /**
-   * O catálogo vem do servidor, com o que cada tipo aceita.
-   * Manter uma cópia aqui garantiria que um dia as duas listas
-   * discordassem.
-   */
+  /** O catálogo vem do servidor, com os usos de cada tipo. */
   const catalogo = estado.catalogoDeFormas ?? [];
 
-  const [tipo, setTipo] = useState(forma?.tipo ?? 'conta_corrente');
-  const infoDoTipo = catalogo.find((t) => t.chave === tipo);
-  const usosPossiveis = infoDoTipo?.usosPossiveis ?? ['pagamento'];
-
-  const [usos, setUsos] = useState(
-    forma?.usos ?? infoDoTipo?.usosPadrao ?? ['pagamento'],
-  );
-
+  const [tipo, setTipo] = useState(forma?.tipo ?? 'cartao_credito');
   const [nome, setNome] = useState(forma?.nome ?? '');
-  const [donoId, setDonoId] = useState(forma?.perfil_dono_id ?? '');
-  const [ativo, setAtivo] = useState(forma?.ativo ?? true);
-
   const [banco, setBanco] = useState(forma?.banco ?? '');
-  const [bandeira, setBandeira] = useState(forma?.bandeira ?? 'outro');
   const [digitos, setDigitos] = useState(forma?.ultimos_digitos ?? '');
   const [fechamento, setFechamento] = useState(forma?.dia_fechamento ?? 5);
   const [vencimento, setVencimento] = useState(forma?.dia_vencimento ?? 15);
-  const [limite, setLimite] = useState(forma?.limite_total ?? null);
-  const [virtual, setVirtual] = useState(forma?.cartao_virtual ?? false);
-  const [adicionalDe, setAdicionalDe] = useState(forma?.cartao_adicional_de ?? '');
-
-  const [chave, setChave] = useState(forma?.chave ?? '');
-  const [tipoChave, setTipoChave] = useState(forma?.tipo_chave ?? 'aleatoria');
 
   const [erro, setErro] = useState(null);
   const [confirmando, setConfirmando] = useState(false);
 
   const ehCredito = tipo === 'cartao_credito';
-  const podeSalvar = nome.trim().length > 0 && !salvando;
+  const digitosOk = digitos === '' || /^\d{4}$/.test(digitos);
+  const podeSalvar = nome.trim().length > 0 && digitosOk && !salvando;
 
   async function enviar(evento) {
     evento.preventDefault();
     setErro(null);
 
-    const base = {
+    const usosDoTipo = catalogo.find((t) => t.chave === tipo)?.usosPadrao ?? ['pagamento'];
+
+    // Tudo o que a forma já tinha vai junto; os campos da tela por cima.
+    const dados = {
+      ...(forma ?? {}),
       tipo,
       nome: nome.trim(),
-      usos,
-      perfil_dono_id: donoId || null,
-      ativo,
-    };
-
-    const dados = ehCredito
-      ? {
-          ...base,
-          banco: banco.trim() || null,
-          bandeira,
-          ultimos_digitos: digitos.trim() || null,
-          dia_fechamento: Number(fechamento),
-          dia_vencimento: Number(vencimento),
-          limite_total: limite ?? 0,
-          cartao_virtual: virtual,
-          cartao_adicional_de: adicionalDe || null,
-        }
-      : tipo === 'pix'
+      usos: forma?.usos ?? usosDoTipo,
+      banco: SEM_BANCO.has(tipo) ? null : banco.trim() || null,
+      perfil_dono_id: forma?.perfil_dono_id ?? null,
+      ativo: forma?.ativo ?? true,
+      ...(ehCredito
         ? {
-            ...base,
-            banco: banco.trim() || null,
-            chave: chave.trim() || null,
-            tipo_chave: tipoChave,
+            ultimos_digitos: digitos || null,
+            dia_fechamento: Number(fechamento),
+            dia_vencimento: Number(vencimento),
+            bandeira: forma?.bandeira ?? 'outro',
+            limite_total: forma?.limite_total ?? 0,
+            cartao_virtual: forma?.cartao_virtual ?? false,
+            cartao_adicional_de: forma?.cartao_adicional_de ?? null,
           }
-        : base;
+        : {}),
+    };
 
     try {
       if (editando) await atualizar('formas_pagamento', forma.id, dados);
@@ -118,75 +90,28 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
   }
 
   return (
-    <Folha
-      titulo={editando ? 'Editar forma de pagamento' : 'Nova forma de pagamento'}
-      aoFechar={aoFechar}
-    >
+    <Folha titulo={editando ? forma.nome : 'Novo cartão ou conta'} aoFechar={aoFechar}>
       <form className="formulario" onSubmit={enviar}>
-        <Campo id="tipo-forma" rotulo="Tipo">
-          <select
-            id="tipo-forma"
-            className="entrada"
-            value={tipo}
-            onChange={(e) => {
-              const novo = e.target.value;
-              setTipo(novo);
-              // Cada tipo tem os próprios usos possíveis. Manter a
-              // marcação anterior poderia deixar um cartão de
-              // crédito marcado para receber.
-              const info = catalogo.find((t) => t.chave === novo);
-              setUsos(info?.usosPadrao ?? ['pagamento']);
-            }}
-            disabled={editando}
-          >
+        <fieldset className="tipos-de-bem">
+          <legend className="campo__rotulo">O que é</legend>
+          <div className="tipos-de-bem__grade">
             {catalogo.map((t) => (
-              <option key={t.chave} value={t.chave}>
-                {t.rotulo}
-              </option>
+              <button
+                key={t.chave}
+                type="button"
+                className="tipo-de-bem"
+                aria-pressed={tipo === t.chave}
+                onClick={() => setTipo(t.chave)}
+                // O tipo não muda depois de criado: os lançamentos e as
+                // faturas que já apontam para ela dependem dele.
+                disabled={editando && tipo !== t.chave}
+              >
+                <Icone nome={t.icone} tamanho={22} />
+                <span>{t.rotulo}</span>
+              </button>
             ))}
-          </select>
-        </Campo>
-
-        {/* ---- Para que serve ---- */}
-        {usosPossiveis.length > 1 ? (
-          <Campo
-            id="usos"
-            rotulo="Para que serve"
-            dica="A mesma conta costuma servir para as duas coisas. Marque ao menos uma."
-          >
-            <div style={{ display: 'grid', gap: 8 }}>
-              {[
-                { chave: 'pagamento', rotulo: 'Pagar', exemplo: 'boletos, compras, contas' },
-                { chave: 'recebimento', rotulo: 'Receber', exemplo: 'salário, reembolso, venda' },
-              ].map((uso) => (
-                <label className="caixa" key={uso.chave}>
-                  <input
-                    type="checkbox"
-                    checked={usos.includes(uso.chave)}
-                    onChange={(e) => {
-                      const marcados = e.target.checked
-                        ? [...usos, uso.chave]
-                        : usos.filter((u) => u !== uso.chave);
-
-                      // Desmarcar tudo deixaria uma forma que não
-                      // aparece em lugar nenhum.
-                      setUsos(marcados.length > 0 ? marcados : [uso.chave]);
-                    }}
-                  />
-                  <span>
-                    <span className="caixa__titulo">{uso.rotulo}</span>
-                    <span className="caixa__dica">{uso.exemplo}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </Campo>
-        ) : (
-          <Aviso tipo="informacao">
-            {infoDoTipo?.rotulo ?? 'Este tipo'} serve apenas para <strong>pagar</strong> — não
-            existe receber dinheiro por aqui.
-          </Aviso>
-        )}
+          </div>
+        </fieldset>
 
         <Campo id="nome-forma" rotulo="Nome">
           <input
@@ -194,15 +119,15 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
             className="entrada"
             value={nome}
             onChange={(e) => setNome(e.target.value)}
-            placeholder={ehCredito ? 'Ex.: Nubank' : 'Ex.: Carteira'}
+            placeholder={ehCredito ? 'Ex.: Nubank roxinho' : 'Ex.: Conta do Itaú'}
             maxLength={40}
             autoComplete="off"
             required
           />
         </Campo>
 
-        {tipo !== 'dinheiro' && (
-          <Campo id="banco" rotulo="Banco ou instituição">
+        {!SEM_BANCO.has(tipo) && (
+          <Campo id="banco" rotulo="Banco" dica="Opcional.">
             <input
               id="banco"
               className="entrada"
@@ -210,32 +135,17 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
               onChange={(e) => setBanco(e.target.value)}
               maxLength={40}
               autoComplete="off"
-              placeholder="Opcional"
+              placeholder="Ex.: Nubank"
             />
           </Campo>
         )}
 
         {ehCredito && (
           <>
-            <Campo id="bandeira" rotulo="Bandeira">
-              <select
-                id="bandeira"
-                className="entrada"
-                value={bandeira}
-                onChange={(e) => setBandeira(e.target.value)}
-              >
-                {BANDEIRAS.map((b) => (
-                  <option key={b} value={b}>
-                    {b === 'outro' ? 'Outra' : b}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-
             <Campo
               id="digitos"
-              rotulo="Últimos 4 dígitos"
-              dica="Ajuda a distinguir dois cartões do mesmo banco. Opcional."
+              rotulo="Final do cartão"
+              dica="Só os 4 últimos números, para diferenciar dois cartões. Opcional."
             >
               <input
                 id="digitos"
@@ -245,11 +155,12 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
                 inputMode="numeric"
                 maxLength={4}
                 placeholder="1234"
+                autoComplete="off"
               />
             </Campo>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Campo id="fechamento" rotulo="Fecha dia">
+              <Campo id="fechamento" rotulo="Fatura fecha dia">
                 <select
                   id="fechamento"
                   className="entrada"
@@ -280,130 +191,26 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
               </Campo>
             </div>
 
-            <Aviso tipo="informacao">
-              Compras feitas <strong>até o dia {fechamento}</strong> entram na fatura que vence dia{' '}
-              {vencimento}
-              {vencimento > fechamento ? ' do mesmo mês' : ' do mês seguinte'}. Depois disso, vão
-              para a fatura seguinte.
-            </Aviso>
-
-            <CampoValor
-              id="limite"
-              rotulo="Limite total"
-              valor={limite}
-              aoMudar={setLimite}
-              moeda={moeda}
-              dica="Usado para calcular quanto ainda dá para gastar."
-            />
-
-            {titulares.length > 0 && (
-              <Campo
-                id="adicional"
-                rotulo="É adicional de outro cartão?"
-                dica="Cartão adicional e virtual consomem o limite do titular."
-              >
-                <select
-                  id="adicional"
-                  className="entrada"
-                  value={adicionalDe}
-                  onChange={(e) => setAdicionalDe(e.target.value)}
-                >
-                  <option value="">Não, tem limite próprio</option>
-                  {titulares.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      Adicional de {t.nome}
-                    </option>
-                  ))}
-                </select>
-              </Campo>
-            )}
-
-            <label className="caixa">
-              <input
-                type="checkbox"
-                checked={virtual}
-                onChange={(e) => setVirtual(e.target.checked)}
-              />
-              <span>
-                <span className="caixa__titulo">Cartão virtual</span>
-                <span className="caixa__dica">Número temporário para compras na internet.</span>
-              </span>
-            </label>
+            <p className="campo__dica" style={{ marginTop: -6 }}>
+              Compras até o dia {fechamento} entram na fatura que vence dia {vencimento}
+              {vencimento > fechamento ? ' do mesmo mês' : ' do mês seguinte'}.
+            </p>
           </>
         )}
 
-        {tipo === 'pix' && (
-          <>
-            <Campo id="tipo-chave" rotulo="Tipo da chave">
-              <select
-                id="tipo-chave"
-                className="entrada"
-                value={tipoChave}
-                onChange={(e) => setTipoChave(e.target.value)}
-              >
-                {TIPOS_DE_CHAVE.map((t) => (
-                  <option key={t.valor} value={t.valor}>
-                    {t.rotulo}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-
-            <Campo id="chave" rotulo="Chave" dica="Opcional. Fica guardada criptografada.">
-              <input
-                id="chave"
-                className="entrada"
-                value={chave}
-                onChange={(e) => setChave(e.target.value)}
-                maxLength={80}
-                autoComplete="off"
-              />
-            </Campo>
-          </>
-        )}
-
-        {perfis.length > 1 && (
-          <Campo id="dono" rotulo="De quem é" dica="Deixe em branco se for compartilhado.">
-            <select
-              id="dono"
-              className="entrada"
-              value={donoId}
-              onChange={(e) => setDonoId(e.target.value)}
-            >
-              <option value="">Compartilhado</option>
-              {perfis.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome}
-                </option>
-              ))}
-            </select>
-          </Campo>
-        )}
-
-        {editando && (
-          <label className="caixa">
-            <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} />
-            <span>
-              <span className="caixa__titulo">Em uso</span>
-              <span className="caixa__dica">
-                Desmarque para parar de oferecer nos novos lançamentos, mantendo o histórico.
-              </span>
-            </span>
-          </label>
-        )}
-
+        {!digitosOk && <Aviso tipo="erro">O final do cartão precisa ter 4 números.</Aviso>}
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
         <button type="submit" className="botao botao--destaque botao--grande" disabled={!podeSalvar}>
-          {salvando ? 'Salvando…' : editando ? 'Salvar alterações' : 'Cadastrar'}
+          {salvando ? 'Salvando…' : editando ? 'Salvar' : 'Cadastrar'}
         </button>
 
         {editando &&
           (confirmando ? (
             <Aviso tipo="informacao">
-              <strong>Arquivar esta forma de pagamento?</strong>
+              <strong>Excluir {forma.nome}?</strong>
               <p style={{ margin: '6px 0 12px', fontSize: 13.5 }}>
-                Os lançamentos que já apontam para ela continuam intactos.
+                Os lançamentos que já usaram este cartão ou conta continuam como estão.
               </p>
               <div className="linha-botoes">
                 <button
@@ -416,7 +223,7 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
                     aoFechar();
                   }}
                 >
-                  Sim, arquivar
+                  Sim, excluir
                 </button>
                 <button
                   type="button"
@@ -434,7 +241,7 @@ export default function FolhaDeFormaPagamento({ aoFechar, forma }) {
               style={{ color: 'var(--perigo)' }}
               onClick={() => setConfirmando(true)}
             >
-              Arquivar
+              Excluir
             </button>
           ))}
       </form>

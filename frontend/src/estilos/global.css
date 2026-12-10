@@ -726,6 +726,11 @@ select.entrada {
   /* A cor de fundo vem inline, do proprio perfil. */
 }
 
+.avatar--foto {
+  object-fit: cover;
+  background: var(--superficie-2);
+}
+
 .avatar--pequeno {
   width: 34px;
   height: 34px;

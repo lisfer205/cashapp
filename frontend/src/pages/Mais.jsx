@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import Avatar from '../components/Avatar.jsx';
+import CartaoDoPerfil from '../components/CartaoDoPerfil.jsx';
 import { FolhaDeDesconectar } from '../components/EsteAparelho.jsx';
 import TelaCabecalho from '../components/TelaCabecalho.jsx';
 import { dinheiro } from '../lib/formato.js';
@@ -75,20 +75,7 @@ export default function Mais() {
     <>
       <TelaCabecalho titulo="Mais" subtitulo={estado.grupo?.nome} />
 
-      <div className="cartao" style={{ marginBottom: 16 }}>
-        <div className="entre">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-            <Avatar perfil={estado.perfil} tamanho="grande" />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 17, fontWeight: 600 }}>{estado.perfil.nome}</div>
-              <div className="dispositivos__detalhe">
-                {estado.perfil.papel === 'admin' ? 'Administrador' : 'Membro'} ·{' '}
-                {estado.grupo?.nome}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <CartaoDoPerfil />
 
       {podeInstalar && (
         <button

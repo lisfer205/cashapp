@@ -1366,6 +1366,32 @@ teste('aparencia recusa modo ou cor fora da lista', async () => {
   conferirIgual(cor.status, 400, 'destaque invalido');
 });
 
+teste('membro poe e tira a propria foto', async () => {
+  const foto = 'data:image/jpeg;base64,' + 'A'.repeat(400);
+  const pos = await chamar('/api/eu/foto', { metodo: 'PATCH', perfil: membro, corpo: { foto } });
+  conferirIgual(pos.status, 200, 'status');
+
+  // A foto chega para o grupo (o admin ve na lista de perfis).
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  conferirIgual(dados.perfis.find((p) => p.id === membro.id).foto, foto, 'foto para o grupo');
+
+  const tirou = await chamar('/api/eu/foto', { metodo: 'PATCH', perfil: membro, corpo: { foto: null } });
+  conferirIgual(tirou.dados.item.foto, null, 'sem foto');
+});
+
+teste('foto recusa o que nao e JPEG em base64 pequeno', async () => {
+  const casos = [
+    'javascript:alert(1)',
+    'data:image/svg+xml;base64,PHN2Zz4=',
+    'data:image/jpeg;base64,nao e base64',
+    'data:image/jpeg;base64,' + 'A'.repeat(70_000),
+  ];
+  for (const foto of casos) {
+    const { status } = await chamar('/api/eu/foto', { metodo: 'PATCH', perfil: membro, corpo: { foto } });
+    conferirIgual(status, 400, `recusa ${foto.slice(0, 30)}`);
+  }
+});
+
 teste('qualquer um gera convite para outro aparelho seu', async () => {
   const { status, dados } = await chamar(`/api/perfis/${membro.id}/convite`, {
     metodo: 'POST',

@@ -1,5 +1,6 @@
 /**
- * Círculo com a inicial do perfil, na cor daquela pessoa.
+ * A foto da pessoa, ou, sem foto, um círculo com a inicial na cor
+ * daquela pessoa.
  *
  * Serve para bater o olho e saber de quem é cada lançamento sem
  * precisar ler o nome.
@@ -18,6 +19,18 @@ export default function Avatar({ perfil, tamanho = 'pequeno' }) {
   const tema = useTemaAtual();
   const inicial = (perfil?.nome ?? '?').trim().charAt(0).toUpperCase();
   const fundo = corDoPerfil(perfil, tema);
+
+  if (perfil?.foto) {
+    return (
+      <img
+        className={`avatar avatar--foto avatar--${tamanho}`}
+        src={perfil.foto}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+      />
+    );
+  }
 
   return (
     <span

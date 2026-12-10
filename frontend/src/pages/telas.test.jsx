@@ -570,3 +570,29 @@ describe('o grupo vazio explica o que fazer, em vez de só ficar em branco', () 
     expect(screen.getByText(/Falta configurar/)).toBeTruthy();
   });
 });
+
+describe('o primeiro orçamento dá para salvar', () => {
+  /**
+   * Com uma pessoa só, a divisão do limite fica escondida (não há
+   * o que dividir). Antes, a fatia dela começava em 0%, a regra
+   * "as fatias somam 100%" reprovava, e não havia campo nenhum
+   * para corrigir: o botão ficava cinza para sempre.
+   */
+  it('com uma pessoa só, ela fica com o limite inteiro', () => {
+    useDados.setState(estadoVazio());
+    montar(Configuracoes);
+    fireEvent.click(screen.getByRole('button', { name: 'Configurar' }));
+
+    expect(screen.queryByText(/soma das fatias/i)).toBeNull();
+  });
+
+  it('com várias pessoas, começa dividido em partes iguais', () => {
+    useDados.setState({ ...estadoVazio(), perfis: [PERFIL, OUTRO] });
+    montar(Configuracoes);
+    fireEvent.click(screen.getByRole('button', { name: 'Configurar' }));
+
+    expect(screen.queryByText(/soma das fatias/i)).toBeNull();
+    expect(screen.getByText('Luis: 50%')).toBeTruthy();
+    expect(screen.getByText('Ana: 50%')).toBeTruthy();
+  });
+});

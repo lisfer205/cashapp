@@ -447,18 +447,37 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
   const [renda, setRenda] = useState(config?.renda_mensal_estimada ?? null);
   const [gastoLivre, setGastoLivre] = useState(config?.percentual_gasto_livre ?? 50);
   const [regra, setRegra] = useState(config?.regra_orcamento ?? '50-30-20');
-  const [modo, setModo] = useState(config?.modo_divisao ?? 'percentual_fixo');
+  // Com uma pessoa só, a divisão nem aparece na tela: "proporcional
+  // à renda" exigiria uma renda individual que não há onde digitar.
+  const [modo, setModo] = useState(
+    perfis.length > 1 ? (config?.modo_divisao ?? 'percentual_fixo') : 'percentual_fixo',
+  );
   const [vigencia, setVigencia] = useState(hoje);
 
-  const [porPerfil, setPorPerfil] = useState(() =>
-    perfis.map((perfil) => ({
+  /**
+   * As fatias iniciais de cada pessoa.
+   *
+   * As guardadas só valem se somarem 100% entre as pessoas ATIVAS.
+   * Não somam no primeiro orçamento (não há nada guardado) nem
+   * depois que alguém sai do grupo. Nesses casos começa em partes
+   * iguais — e com uma pessoa só, isso é ela com 100%. Antes
+   * começava em 0%, e com uma pessoa só não havia campo para
+   * corrigir: "Revisar mudanças" ficava cinza para sempre.
+   */
+  const [porPerfil, setPorPerfil] = useState(() => {
+    const guardadas = perfis.map((perfil) => percentualDoPerfil(config, perfil.id));
+    const soma = guardadas.reduce((s, p) => s + p, 0);
+    const iguais = dividirIgualmente(perfis.map((perfil) => perfil.id));
+    const usarGuardadas = Math.abs(soma - 100) < 0.01;
+
+    return perfis.map((perfil, indice) => ({
       perfil_id: perfil.id,
       nome: perfil.nome,
-      percentual: percentualDoPerfil(config, perfil.id),
+      percentual: usarGuardadas ? guardadas[indice] : iguais[indice].percentual,
       renda_propria:
         config?.alocacao_por_perfil?.find((a) => a.perfil_id === perfil.id)?.renda_propria ?? null,
-    })),
-  );
+    }));
+  });
 
   const [porMeta, setPorMeta] = useState(() =>
     metas.map((meta) => ({

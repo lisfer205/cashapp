@@ -9,11 +9,14 @@ import {
   dividirIgualmente,
   dividirProporcionalmente,
   ordenarConfiguracoes,
+  percentualDaMeta,
+  percentualDisponivelParaMeta,
   percentualDoPerfil,
   percentualNaoAlocado,
   totalAlocadoAosPerfis,
   totalAlocadoAsMetas,
   validarConfiguracao,
+  versaoComPercentualDaMeta,
 } from './configuracao.js';
 
 /** Monta uma ConfigVersion com o minimo necessario para o teste. */
@@ -552,5 +555,71 @@ describe('compararVersoes (preview antes de salvar)', () => {
     expect(mudancas.find((m) => m.campo === 'renda_mensal_estimada').de).toBe(
       configuracaoInicial().renda_mensal_estimada,
     );
+  });
+});
+
+describe('percentual da meta direto no cadastro dela', () => {
+  const v1 = {
+    id: 'c1',
+    vigente_a_partir_de: '2026-01-01',
+    criada_em: '2026-01-01T10:00:00Z',
+    renda_mensal_estimada: 1000000,
+    percentual_gasto_livre: 60,
+    regra_orcamento: '50-30-20',
+    modo_divisao: 'percentual_fixo',
+    alocacao_por_perfil: [
+      { perfil_id: 'p1', percentual: 70 },
+      { perfil_id: 'p2', percentual: 30 },
+    ],
+    alocacao_metas: [
+      { meta_id: 'm1', percentual_da_renda: 10 },
+      { meta_id: 'm2', percentual_da_renda: 5 },
+    ],
+  };
+
+  it('lê o percentual de cada meta', () => {
+    expect(percentualDaMeta(v1, 'm1')).toBe(10);
+    expect(percentualDaMeta(v1, 'outra')).toBe(0);
+    expect(percentualDaMeta(null, 'm1')).toBe(0);
+  });
+
+  it('o disponível desconta gasto livre e as outras metas, não a própria', () => {
+    expect(percentualDisponivelParaMeta(v1, 'm1')).toBe(35); // 100 - 60 - 5
+    expect(percentualDisponivelParaMeta(v1, 'nova')).toBe(25); // 100 - 60 - 15
+    // Sem orçamento: o inicial reserva 50% para gastos.
+    expect(percentualDisponivelParaMeta(null, 'nova')).toBe(50);
+  });
+
+  it('troca só a meta pedida e copia o resto da versão de hoje', () => {
+    const nova = versaoComPercentualDaMeta([v1], 'm1', 20, { hoje: '2026-12-10' });
+
+    expect(nova.vigente_a_partir_de).toBe('2026-12-10');
+    expect(nova.renda_mensal_estimada).toBe(1000000);
+    expect(nova.percentual_gasto_livre).toBe(60);
+    expect(nova.alocacao_por_perfil).toEqual(v1.alocacao_por_perfil);
+    expect(nova.alocacao_metas).toEqual([
+      { meta_id: 'm2', percentual_da_renda: 5 },
+      { meta_id: 'm1', percentual_da_renda: 20 },
+    ]);
+    expect(validarConfiguracao(nova).valida).toBe(true);
+    // A versão antiga continua igual: o passado não muda.
+    expect(v1.alocacao_metas[0].percentual_da_renda).toBe(10);
+  });
+
+  it('zero tira a meta da divisão', () => {
+    const nova = versaoComPercentualDaMeta([v1], 'm1', 0, { hoje: '2026-12-10' });
+    expect(nova.alocacao_metas).toEqual([{ meta_id: 'm2', percentual_da_renda: 5 }]);
+  });
+
+  it('sem orçamento ainda, nasce válido e dividido igualmente', () => {
+    const nova = versaoComPercentualDaMeta([], 'm1', 10, {
+      hoje: '2026-12-10',
+      renda: 500000,
+      perfisIds: ['p1', 'p2'],
+    });
+
+    expect(nova.renda_mensal_estimada).toBe(500000);
+    expect(nova.alocacao_por_perfil.map((a) => a.percentual)).toEqual([50, 50]);
+    expect(validarConfiguracao(nova).valida).toBe(true);
   });
 });

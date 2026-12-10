@@ -29,7 +29,6 @@ import { montarConvite } from '../servidor/acesso.js';
 import { lerAparelho } from '../servidor/conectar.js';
 import {
   REGRAS_DE_ORCAMENTO,
-  compararVersoes,
   configVigenteEm,
   dividirIgualmente,
   percentualDoPerfil,
@@ -479,16 +478,14 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
     }));
   });
 
-  const [porMeta, setPorMeta] = useState(() =>
-    metas.map((meta) => ({
-      meta_id: meta.id,
-      nome: meta.nome,
-      percentual_da_renda:
-        config?.alocacao_metas?.find((a) => a.meta_id === meta.id)?.percentual_da_renda ?? 0,
-    })),
-  );
+  // O percentual de cada meta agora se escolhe dentro da própria
+  // meta. Aqui ele só passa adiante, intacto (das metas que ainda
+  // existem).
+  const idsDasMetas = new Set(metas.map((m) => m.id));
+  const alocacaoMetas = (config?.alocacao_metas ?? [])
+    .filter((a) => idsDasMetas.has(a.meta_id) && a.percentual_da_renda > 0)
+    .map((a) => ({ meta_id: a.meta_id, percentual_da_renda: a.percentual_da_renda }));
 
-  const [confirmando, setConfirmando] = useState(false);
   const [erro, setErro] = useState(null);
 
   const nova = {
@@ -502,22 +499,21 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
       percentual: Number(p.percentual),
       ...(modo === 'proporcional_renda' ? { renda_propria: p.renda_propria ?? 0 } : {}),
     })),
-    alocacao_metas: porMeta
-      .filter((m) => Number(m.percentual_da_renda) > 0)
-      .map((m) => ({ meta_id: m.meta_id, percentual_da_renda: Number(m.percentual_da_renda) })),
+    alocacao_metas: alocacaoMetas,
   };
 
   const validacao = validarConfiguracao(nova);
-  const mudancas = compararVersoes(
-    config,
-    nova,
-    Object.fromEntries(perfis.map((p) => [p.id, p.nome])),
-  );
 
-  const totalMetas = nova.alocacao_metas.reduce((s, m) => s + m.percentual_da_renda, 0);
+  const totalMetas = alocacaoMetas.reduce((s, m) => s + m.percentual_da_renda, 0);
   const comprometido = Math.round((Number(gastoLivre) + totalMetas) * 100) / 100;
   const totalPerfis = nova.alocacao_por_perfil.reduce((s, p) => s + p.percentual, 0);
+  const nomeDaMeta = (id) => metas.find((m) => m.id === id)?.nome ?? 'Meta';
 
+  /**
+   * Salva direto, sem tela de confirmação: como toda mudança vira
+   * uma versão nova com data, nada do passado se perde — e o aviso
+   * da vigência já está no próprio formulário.
+   */
   async function salvar() {
     setErro(null);
     try {
@@ -528,64 +524,6 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
     }
   }
 
-  // ---- Passo 2: confirmação ----
-  if (confirmando) {
-    return (
-      <Folha titulo="Confirmar mudança" aoFechar={() => setConfirmando(false)}>
-        <Aviso tipo="informacao">
-          Isto cria uma <strong>versão nova</strong> da configuração, válida a partir de{' '}
-          {formatarData(vigencia)}. Nada do que já aconteceu muda: os resumos dos meses anteriores
-          continuam usando as regras que valiam na época.
-        </Aviso>
-
-        {mudancas.length === 0 ? (
-          <p className="campo__dica" style={{ marginTop: 16 }}>
-            Nenhuma alteração em relação ao que já vale hoje.
-          </p>
-        ) : (
-          <div className="linhas" style={{ marginTop: 16 }}>
-            {mudancas.map((mudanca) => (
-              <div className="linha" key={mudanca.campo}>
-                <span className="linha__rotulo">{mudanca.rotulo}</span>
-                <span className="linha__valor">
-                  <span style={{ color: 'var(--texto-suave)', textDecoration: 'line-through' }}>
-                    {formatarMudanca(mudanca.campo, mudanca.de, moeda)}
-                  </span>{' '}
-                  → <strong>{formatarMudanca(mudanca.campo, mudanca.para, moeda)}</strong>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {erro && (
-          <div style={{ marginTop: 16 }}>
-            <Aviso tipo="erro">{erro}</Aviso>
-          </div>
-        )}
-
-        <div className="linha-botoes" style={{ marginTop: 22 }}>
-          <button
-            type="button"
-            className="botao botao--destaque botao--grande"
-            onClick={salvar}
-            disabled={salvando}
-          >
-            {salvando ? 'Salvando…' : 'Confirmar e salvar'}
-          </button>
-          <button
-            type="button"
-            className="botao botao--fantasma"
-            onClick={() => setConfirmando(false)}
-          >
-            Voltar e ajustar
-          </button>
-        </div>
-      </Folha>
-    );
-  }
-
-  // ---- Passo 1: edição ----
   return (
     <Folha titulo="Orçamento" aoFechar={aoFechar}>
       <div className="formulario">
@@ -619,43 +557,7 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
           />
         </Campo>
 
-        {/* ---- Metas ---- */}
-        {porMeta.length > 0 && (
-          <div>
-            <div className="cartao__titulo">Quanto da renda vai para cada meta</div>
-            <div className="formulario">
-              {porMeta.map((meta, indice) => (
-                <Campo
-                  key={meta.meta_id}
-                  id={`meta-${meta.meta_id}`}
-                  rotulo={`${meta.nome}: ${percentual(meta.percentual_da_renda, 1)}`}
-                  dica={
-                    renda && meta.percentual_da_renda > 0
-                      ? `${dinheiro(percentualDe(renda, Number(meta.percentual_da_renda)), moeda)} por mês`
-                      : undefined
-                  }
-                >
-                  <input
-                    id={`meta-${meta.meta_id}`}
-                    className="entrada"
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={meta.percentual_da_renda}
-                    onChange={(e) => {
-                      const copia = [...porMeta];
-                      copia[indice] = { ...meta, percentual_da_renda: Number(e.target.value) };
-                      setPorMeta(copia);
-                    }}
-                  />
-                </Campo>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ---- O medidor de 100% ---- */}
+        {/* ---- Para onde vai a renda ---- */}
         <div
           className="cartao"
           style={{
@@ -664,173 +566,203 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
             borderColor: comprometido > 100 ? 'var(--perigo)' : 'var(--borda)',
           }}
         >
-          <div className="entre">
-            <span style={{ fontSize: 14, fontWeight: 550 }}>Total comprometido</span>
-            <span
-              className="numero"
-              style={{
-                fontWeight: 650,
-                color: comprometido > 100 ? 'var(--perigo)' : 'var(--texto)',
-              }}
-            >
-              {percentual(comprometido, 1)}
-            </span>
+          <div className="linhas">
+            <div className="linha">
+              <span className="linha__rotulo">Livre para gastar</span>
+              <span className="linha__valor">{percentual(gastoLivre, 1)}</span>
+            </div>
+            {alocacaoMetas.map((a) => (
+              <div className="linha" key={a.meta_id}>
+                <span className="linha__rotulo">{nomeDaMeta(a.meta_id)}</span>
+                <span className="linha__valor">{percentual(a.percentual_da_renda, 1)}</span>
+              </div>
+            ))}
+            <div className="linha">
+              <span className="linha__rotulo">
+                <strong>{comprometido > 100 ? 'Passou da renda' : 'Sobra sem destino'}</strong>
+              </span>
+              <span
+                className="linha__valor"
+                style={{ color: comprometido > 100 ? 'var(--perigo)' : undefined }}
+              >
+                <strong>{percentual(Math.abs(100 - comprometido), 1)}</strong>
+              </span>
+            </div>
           </div>
-          <div className="campo__dica" style={{ marginTop: 6 }}>
+          <div className="campo__dica" style={{ marginTop: 8 }}>
             {comprometido > 100
-              ? 'Passou de 100% da renda. Reduza o gasto livre ou alguma meta.'
-              : `Sobram ${percentual(100 - comprometido, 1)} sem destino definido.`}
+              ? 'Diminua o livre para gastar ou o percentual de alguma meta.'
+              : 'O percentual de cada meta se escolhe dentro dela, na tela Metas.'}
           </div>
         </div>
 
-        <Campo id="regra" rotulo="Regra de orçamento">
-          <select
-            id="regra"
-            className="entrada"
-            value={regra}
-            onChange={(e) => setRegra(e.target.value)}
-          >
-            {Object.entries(REGRAS_DE_ORCAMENTO).map(([valor, info]) => (
-              <option key={valor} value={valor}>
-                {info.rotulo} — {info.descricao}
-              </option>
-            ))}
-          </select>
-        </Campo>
-
         {/* ---- Divisão entre perfis ---- */}
         {perfis.length > 1 && (
-          <>
-            <Campo id="modo" rotulo="Como dividir o limite entre as pessoas">
-              <select
-                id="modo"
-                className="entrada"
-                value={modo}
-                onChange={(e) => setModo(e.target.value)}
-              >
-                <option value="percentual_fixo">Percentual fixo que eu escolho</option>
-                <option value="proporcional_renda">Proporcional à renda de cada um</option>
-              </select>
-            </Campo>
+          <details className="mais-opcoes">
+            <summary>
+              Dividir entre as pessoas
+              <span className="mais-opcoes__resumo">
+                {porPerfil.map((p) => `${p.nome} ${percentual(p.percentual, 0)}`).join(' · ')}
+              </span>
+            </summary>
 
-            {modo === 'proporcional_renda' ? (
-              <div className="formulario">
-                {porPerfil.map((p, indice) => (
-                  <CampoValor
-                    key={p.perfil_id}
-                    id={`renda-${p.perfil_id}`}
-                    rotulo={`Renda de ${p.nome}`}
-                    valor={p.renda_propria}
-                    moeda={moeda}
-                    aoMudar={(valor) => {
-                      const copia = [...porPerfil];
-                      copia[indice] = { ...p, renda_propria: valor };
+            <div className="formulario">
+              <Campo id="modo" rotulo="Como dividir o limite entre as pessoas">
+                <select
+                  id="modo"
+                  className="entrada"
+                  value={modo}
+                  onChange={(e) => setModo(e.target.value)}
+                >
+                  <option value="percentual_fixo">Percentual fixo que eu escolho</option>
+                  <option value="proporcional_renda">Proporcional à renda de cada um</option>
+                </select>
+              </Campo>
 
-                      // Recalcula as fatias na hora, para a pessoa
-                      // ver o efeito enquanto digita.
-                      const total = copia.reduce((s, x) => s + (x.renda_propria ?? 0), 0);
-                      if (total > 0) {
-                        for (const item of copia) {
-                          item.percentual = Math.round(((item.renda_propria ?? 0) / total) * 100);
-                        }
-                      }
-
-                      setPorPerfil(copia);
-                    }}
-                  />
-                ))}
-
-                <div className="linhas">
-                  {porPerfil.map((p) => (
-                    <div className="linha" key={p.perfil_id}>
-                      <span className="linha__rotulo">{p.nome}</span>
-                      <span className="linha__valor">{percentual(p.percentual, 0)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="formulario">
-                {porPerfil.map((p, indice) => (
-                  <Campo
-                    key={p.perfil_id}
-                    id={`perfil-${p.perfil_id}`}
-                    rotulo={`${p.nome}: ${percentual(p.percentual, 0)}`}
-                    dica={
-                      renda
-                        ? `${dinheiro(
-                            percentualDe(
-                              percentualDe(renda, Number(gastoLivre)),
-                              Number(p.percentual),
-                            ),
-                            moeda,
-                          )} por mês`
-                        : undefined
-                    }
-                  >
-                    <input
-                      id={`perfil-${p.perfil_id}`}
-                      className="entrada"
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={1}
-                      value={p.percentual}
-                      onChange={(e) => {
+              {modo === 'proporcional_renda' ? (
+                <div className="formulario">
+                  {porPerfil.map((p, indice) => (
+                    <CampoValor
+                      key={p.perfil_id}
+                      id={`renda-${p.perfil_id}`}
+                      rotulo={`Renda de ${p.nome}`}
+                      valor={p.renda_propria}
+                      moeda={moeda}
+                      aoMudar={(valor) => {
                         const copia = [...porPerfil];
-                        copia[indice] = { ...p, percentual: Number(e.target.value) };
+                        copia[indice] = { ...p, renda_propria: valor };
+
+                        // Recalcula as fatias na hora, para a pessoa
+                        // ver o efeito enquanto digita.
+                        const total = copia.reduce((s, x) => s + (x.renda_propria ?? 0), 0);
+                        if (total > 0) {
+                          for (const item of copia) {
+                            item.percentual = Math.round(((item.renda_propria ?? 0) / total) * 100);
+                          }
+                        }
+
                         setPorPerfil(copia);
                       }}
                     />
-                  </Campo>
-                ))}
+                  ))}
 
-                <button
-                  type="button"
-                  className="botao"
-                  onClick={() => {
-                    const iguais = dividirIgualmente(porPerfil.map((p) => p.perfil_id));
-                    setPorPerfil(
-                      porPerfil.map((p) => ({
-                        ...p,
-                        percentual: iguais.find((i) => i.perfil_id === p.perfil_id).percentual,
-                      })),
-                    );
-                  }}
-                >
-                  Dividir igualmente
-                </button>
-
-                {/*
-                  Faltar é tão errado quanto passar: não existe
-                  bolso comum, então percentual sem dono é limite
-                  que ninguém pode gastar.
-                */}
-                <div className={totalPerfis === 100 ? 'campo__dica' : 'campo__erro'}>
-                  {totalPerfis === 100
-                    ? 'A divisão fecha 100% do limite.'
-                    : totalPerfis > 100
-                      ? `A soma passou de 100%: sobram ${percentual(totalPerfis - 100, 0)} a mais.`
-                      : `Faltam ${percentual(100 - totalPerfis, 0)} para fechar 100%. Sem dono, essa parte do limite não pode ser gasta.`}
+                  <div className="linhas">
+                    {porPerfil.map((p) => (
+                      <div className="linha" key={p.perfil_id}>
+                        <span className="linha__rotulo">{p.nome}</span>
+                        <span className="linha__valor">{percentual(p.percentual, 0)}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </>
+              ) : (
+                <div className="formulario">
+                  {porPerfil.map((p, indice) => (
+                    <Campo
+                      key={p.perfil_id}
+                      id={`perfil-${p.perfil_id}`}
+                      rotulo={`${p.nome}: ${percentual(p.percentual, 0)}`}
+                      dica={
+                        renda
+                          ? `${dinheiro(
+                              percentualDe(
+                                percentualDe(renda, Number(gastoLivre)),
+                                Number(p.percentual),
+                              ),
+                              moeda,
+                            )} por mês`
+                          : undefined
+                      }
+                    >
+                      <input
+                        id={`perfil-${p.perfil_id}`}
+                        className="entrada"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={p.percentual}
+                        onChange={(e) => {
+                          const copia = [...porPerfil];
+                          copia[indice] = { ...p, percentual: Number(e.target.value) };
+                          setPorPerfil(copia);
+                        }}
+                      />
+                    </Campo>
+                  ))}
+
+                  <button
+                    type="button"
+                    className="botao"
+                    onClick={() => {
+                      const iguais = dividirIgualmente(porPerfil.map((p) => p.perfil_id));
+                      setPorPerfil(
+                        porPerfil.map((p) => ({
+                          ...p,
+                          percentual: iguais.find((i) => i.perfil_id === p.perfil_id).percentual,
+                        })),
+                      );
+                    }}
+                  >
+                    Dividir igualmente
+                  </button>
+
+                  {/*
+                    Faltar é tão errado quanto passar: não existe
+                    bolso comum, então percentual sem dono é limite
+                    que ninguém pode gastar.
+                  */}
+                  <div className={totalPerfis === 100 ? 'campo__dica' : 'campo__erro'}>
+                    {totalPerfis === 100
+                      ? 'A divisão fecha 100% do limite.'
+                      : totalPerfis > 100
+                        ? `A soma passou de 100%: sobram ${percentual(totalPerfis - 100, 0)} a mais.`
+                        : `Faltam ${percentual(100 - totalPerfis, 0)} para fechar 100%. Sem dono, essa parte do limite não pode ser gasta.`}
+                  </div>
+                </div>
+              )}
+            </div>
+          </details>
         )}
 
-        <Campo
-          id="vigencia"
-          rotulo="Valendo a partir de"
-          dica="Os meses anteriores continuam com as regras antigas."
-        >
-          <input
-            id="vigencia"
-            className="entrada"
-            type="date"
-            value={vigencia}
-            onChange={(e) => setVigencia(e.target.value)}
-          />
-        </Campo>
+        <details className="mais-opcoes">
+          <summary>Mais opções</summary>
+
+          <div className="formulario">
+            <Campo
+              id="regra"
+              rotulo="Regra de orçamento"
+              dica="Usada só para comparar seus gastos por tipo nos resumos."
+            >
+              <select
+                id="regra"
+                className="entrada"
+                value={regra}
+                onChange={(e) => setRegra(e.target.value)}
+              >
+                {Object.entries(REGRAS_DE_ORCAMENTO).map(([valor, info]) => (
+                  <option key={valor} value={valor}>
+                    {info.rotulo} — {info.descricao}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+
+            <Campo
+              id="vigencia"
+              rotulo="Valendo a partir de"
+              dica="Os meses anteriores continuam com as regras antigas."
+            >
+              <input
+                id="vigencia"
+                className="entrada"
+                type="date"
+                value={vigencia}
+                onChange={(e) => setVigencia(e.target.value)}
+              />
+            </Campo>
+          </div>
+        </details>
 
         {!validacao.valida && (
           <Aviso tipo="erro">
@@ -842,23 +774,19 @@ function FolhaDeOrcamento({ config, historico, perfis, metas, moeda, aoFechar })
           </Aviso>
         )}
 
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+
         <button
           type="button"
           className="botao botao--destaque botao--grande"
-          onClick={() => setConfirmando(true)}
-          disabled={!validacao.valida}
+          onClick={salvar}
+          disabled={!validacao.valida || salvando}
         >
-          Revisar mudanças
+          {salvando ? 'Salvando…' : 'Salvar'}
         </button>
       </div>
     </Folha>
   );
-}
-
-function formatarMudanca(campo, valor, moeda) {
-  if (campo === 'renda_mensal_estimada') return dinheiro(valor, moeda);
-  if (typeof valor === 'number') return percentual(valor, 1);
-  return String(valor);
 }
 
 // ===============================================================

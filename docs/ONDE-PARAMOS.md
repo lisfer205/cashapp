@@ -28,8 +28,9 @@ removido e continua no histórico do Git.
 | 6 — APK Android (Capacitor) | ⬜ talvez desnecessária: o PWA já instala |
 | 7 — Documentação final | ⬜ |
 | Visual — ícones no lugar de emoji; temas e cores | ✅ (10/12/2026, ver "Ícones e aparência") |
+| Simplificar — patrimônio, cartões, foto, metas, orçamento | ✅ (10/12/2026, ver "Mais simples") |
 
-**615 testes**, todos passando. Os 74 da API antiga viraram os
+**627 testes**, todos passando. Os 74 da API antiga viraram os
 testes de `servidor/servidor.test.js`.
 Build limpo.
 
@@ -284,6 +285,33 @@ escolha nunca apaga a cópia local. O CSS lê três atributos no
 Toda cor de destaque passou a 4,5:1 de contraste nos quatro temas.
 As cores de **sentido** (`--sucesso`, `--alerta`, `--perigo`) não
 mudam com o destaque.
+
+### Mais simples
+
+Pedido do dono: "antes eu usava uma planilha, não pode complicar".
+A regra que saiu disso: **o essencial à vista, o resto em "Mais
+opções" (recolhido) ou fora da tela** — mas nada é apagado do dado.
+
+- **Patrimônio** é uma lista: o que é (seis tipos), nome, quanto
+  vale. Atualizar o saldo = tocar e mudar o valor (vira avaliação
+  com a data de hoje). É tudo do grupo: o formulário não pergunta
+  dono. Tipos antigos (CDB, ações…) entram no grupo simples
+  equivalente via `grupoDoTipo`.
+- **Cartão** pede nome, banco, final (4 dígitos, nunca o número
+  inteiro), fechamento e vencimento. Bandeira, limite etc. saíram da
+  tela; editar mantém o que a forma já tinha.
+- **Foto de perfil**: reduzida no aparelho (`lib/foto.js`, 192 px
+  JPEG) e guardada no perfil (`PATCH /api/eu/foto`). O servidor só
+  aceita JPEG em base64 pequeno, porque vira `<img>` no grupo todo.
+- **Meta**: o percentual da renda se escolhe **na própria meta**,
+  com o prazo calculado na hora. Salvar grava a meta e uma versão
+  nova do orçamento só com esse percentual trocado
+  (`versaoComPercentualDaMeta`, numa escrita só via `salvarMeta`).
+  O valor guardado continua mudando só por "Guardar dinheiro": o
+  percentual é previsão. Sem orçamento ainda, a meta pede a renda.
+- **Orçamento**: renda e livre para gastar à vista; divisão entre
+  pessoas, regra 50/30/20 e vigência recolhidos; sem tela de
+  confirmação (toda mudança já é versão nova com data).
 
 ### Migração
 

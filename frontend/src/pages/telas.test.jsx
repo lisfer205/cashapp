@@ -596,3 +596,54 @@ describe('o primeiro orçamento dá para salvar', () => {
     expect(screen.getByText('Ana: 50%')).toBeTruthy();
   });
 });
+
+describe('meta: o percentual da renda fica no cadastro dela', () => {
+  /**
+   * Reserva: faltam R$ 21.000. Com 20% de R$ 10.000 (R$ 2.000 por
+   * mês) leva 11 meses; com 30%, 7. A pessoa vê o prazo mudar
+   * enquanto mexe, e salvar grava a meta E o percentual.
+   */
+  it('mostra o prazo e grava o percentual novo no orçamento', async () => {
+    const salvarMeta = vi.fn().mockResolvedValue({});
+    useDados.setState({ ...estadoCheio(), salvarMeta });
+    montar(Metas);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Reserva' }));
+    expect(screen.getByText('11 meses')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Quanto da renda vai para ela/), {
+      target: { value: '30' },
+    });
+    expect(screen.getByText('7 meses')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    await vi.waitFor(() => expect(salvarMeta).toHaveBeenCalled());
+
+    const { id, versao } = salvarMeta.mock.calls[0][0];
+    expect(id).toBe('m1');
+    const nova = versao('m1');
+    expect(nova.alocacao_metas).toEqual([{ meta_id: 'm1', percentual_da_renda: 30 }]);
+    expect(nova.percentual_gasto_livre).toBe(40);
+    expect(nova.alocacao_por_perfil).toEqual(CONFIG.alocacao_por_perfil);
+  });
+
+  it('sem mexer no percentual, não cria versão nova do orçamento', async () => {
+    const salvarMeta = vi.fn().mockResolvedValue({});
+    useDados.setState({ ...estadoCheio(), salvarMeta });
+    montar(Metas);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Reserva' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    await vi.waitFor(() => expect(salvarMeta).toHaveBeenCalled());
+
+    expect(salvarMeta.mock.calls[0][0].versao).toBeUndefined();
+  });
+
+  it('sem orçamento ainda, a própria meta pede a renda', () => {
+    useDados.setState(estadoVazio());
+    montar(Metas);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Criar primeira meta' }));
+    expect(screen.getByLabelText('Renda mensal do grupo')).toBeTruthy();
+  });
+});

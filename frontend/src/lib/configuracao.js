@@ -145,6 +145,69 @@ export function totalAlocadoAsMetas(config) {
   return (config?.alocacao_metas ?? []).reduce((soma, a) => soma + (a.percentual_da_renda ?? 0), 0);
 }
 
+/** Quantos por cento da renda vao para esta meta (0 se nenhum). */
+export function percentualDaMeta(config, metaId) {
+  if (!config || !metaId) return 0;
+  const alocacao = (config.alocacao_metas ?? []).find((a) => a.meta_id === metaId);
+  return alocacao?.percentual_da_renda ?? 0;
+}
+
+/**
+ * O maximo que esta meta pode receber sem passar de 100% da renda.
+ *
+ * Desconta o gasto livre e as OUTRAS metas: o que a propria meta ja
+ * tem esta disponivel para ela mesma.
+ */
+export function percentualDisponivelParaMeta(config, metaId) {
+  const base = config ?? configuracaoInicial();
+  const outras = (base.alocacao_metas ?? [])
+    .filter((a) => a.meta_id !== metaId)
+    .reduce((soma, a) => soma + (a.percentual_da_renda ?? 0), 0);
+  return Math.max(0, arredondarPercentual(100 - (base.percentual_gasto_livre ?? 0) - outras));
+}
+
+/**
+ * Corpo de uma versao nova que so troca o percentual de UMA meta.
+ *
+ * E o que o cadastro da meta grava: a pessoa escolhe "10% da renda"
+ * ali mesmo, sem abrir o orcamento. Todo o resto vem da versao que
+ * vale hoje. Como toda versao, vale de hoje em diante: o passado nao
+ * muda.
+ *
+ * Sem orcamento nenhum ainda, parte do inicial e divide o limite em
+ * partes iguais entre as pessoas — senao cada uma ficaria com 0%.
+ *
+ * @param {object[]} configuracoes  historico
+ * @param {string} metaId
+ * @param {number} percentual       0 tira a meta da divisao
+ * @param {{hoje: string, renda?: number|null, perfisIds?: string[]}} contexto
+ */
+export function versaoComPercentualDaMeta(configuracoes, metaId, percentual, contexto) {
+  const { hoje, renda = null, perfisIds = [] } = contexto;
+  const vigente = configVigenteEm(configuracoes ?? [], hoje);
+  const base = vigente ?? configuracaoInicial();
+
+  const outras = (base.alocacao_metas ?? [])
+    .filter((a) => a.meta_id !== metaId)
+    .map((a) => ({ meta_id: a.meta_id, percentual_da_renda: a.percentual_da_renda }));
+
+  const alocacaoPorPerfil = vigente
+    ? (base.alocacao_por_perfil ?? []).map((a) => ({ ...a }))
+    : dividirIgualmente(perfisIds);
+
+  return {
+    vigente_a_partir_de: hoje,
+    renda_mensal_estimada:
+      typeof renda === 'number' ? renda : (base.renda_mensal_estimada ?? 0),
+    percentual_gasto_livre: base.percentual_gasto_livre,
+    regra_orcamento: base.regra_orcamento,
+    modo_divisao: base.modo_divisao,
+    alocacao_por_perfil: alocacaoPorPerfil,
+    alocacao_metas:
+      percentual > 0 ? [...outras, { meta_id: metaId, percentual_da_renda: percentual }] : outras,
+  };
+}
+
 /** Quanto da renda ainda nao tem destino definido (0 a 100). */
 export function percentualNaoAlocado(config) {
   if (!config) return 100;

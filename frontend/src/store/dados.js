@@ -209,6 +209,28 @@ export const useDados = create((definir, obter) => ({
    * Nunca substitui a anterior: e assim que o resumo do mes
    * passado continua batendo depois de mudar as regras hoje.
    */
+  /**
+   * Cria ou edita uma meta e, se pedido, grava o percentual da renda
+   * dela numa versão nova do orçamento — tudo numa escrita só, para
+   * a tela recarregar uma vez com os dois prontos.
+   *
+   * @param {{id?: string, dados: object, versao?: (metaId: string) => object}} pedido
+   *   versao recebe o id da meta (que na criação só existe depois)
+   */
+  async salvarMeta({ id, dados, versao }) {
+    return obter()._escrever(async () => {
+      const resposta = id
+        ? await pedir(`/api/metas/${id}`, { metodo: 'PATCH', corpo: dados })
+        : await pedir('/api/metas', { metodo: 'POST', corpo: dados });
+
+      const metaId = id ?? resposta?.item?.id;
+      if (versao && metaId) {
+        await pedir('/api/configuracoes', { metodo: 'POST', corpo: versao(metaId) });
+      }
+      return resposta;
+    });
+  },
+
   async salvarConfiguracao(versao) {
     return obter()._escrever(() =>
       pedir('/api/configuracoes', { metodo: 'POST', corpo: versao }),

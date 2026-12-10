@@ -18,8 +18,18 @@ import CampoValor from '../components/CampoValor.jsx';
 import Folha from '../components/Folha.jsx';
 import ListaVazia from '../components/ListaVazia.jsx';
 import TelaCabecalho from '../components/TelaCabecalho.jsx';
-import { configVigenteEm, totalAlocadoAsMetas } from '../lib/configuracao.js';
-import { hoje as hojeDeVerdade } from '../lib/datas.js';
+import {
+  configVigenteEm,
+  percentualDaMeta,
+  percentualDisponivelParaMeta,
+  totalAlocadoAsMetas,
+  versaoComPercentualDaMeta,
+} from '../lib/configuracao.js';
+import {
+  competenciaDe,
+  formatarCompetencia,
+  hoje as hojeDeVerdade,
+} from '../lib/datas.js';
 import { dinheiro, duracaoEmMeses, formatarData, percentual } from '../lib/formato.js';
 import {
   MESES_DE_RESERVA,
@@ -200,7 +210,7 @@ function CartaoDeMeta({ meta, progresso, prazo, moeda, admin, aoEditar, aoAporta
             <span className="linha__valor">
               {prazo.dataEstimada
                 ? `${formatarData(prazo.dataEstimada)} (${duracaoEmMeses(prazo.mesesNecessarios)})`
-                : 'sem aporte definido'}
+                : 'defina quanto da renda vai para ela'}
             </span>
           </div>
         )}
@@ -273,11 +283,21 @@ function CartaoDeMeta({ meta, progresso, prazo, moeda, admin, aoEditar, aoAporta
 // Cadastro e edição
 // ---------------------------------------------------------------
 
+/**
+ * O essencial fica à vista: nome, quanto juntar e quantos por cento
+ * da renda vão para a meta — com o prazo calculado enquanto a pessoa
+ * mexe. O percentual é gravado no orçamento (versão nova, de hoje em
+ * diante), mas a pessoa não precisa saber disso.
+ *
+ * É só previsão: o valor guardado continua mudando apenas quando
+ * alguém toca em "Guardar dinheiro".
+ */
 function FolhaDeMeta({ meta, config, aoFechar }) {
   const estado = useDados();
-  const { criar, atualizar, arquivar, salvando } = estado;
+  const { salvarMeta, arquivar, salvando } = estado;
   const moeda = estado.grupo?.moeda ?? 'BRL';
   const hoje = hojeDeVerdade();
+  const podeConfigurar = podeFazer(estado, 'configurar_orcamento');
 
   const editando = Boolean(meta);
 
@@ -288,6 +308,38 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
   const [prazoDesejado, setPrazoDesejado] = useState(meta?.prazo_desejado ?? '');
   const [erro, setErro] = useState(null);
   const [confirmando, setConfirmando] = useState(false);
+
+  // ---- Percentual da renda ----
+  const rendaGuardada = config?.renda_mensal_estimada ?? 0;
+  const [rendaNova, setRendaNova] = useState(null);
+  const renda = rendaGuardada || rendaNova || 0;
+
+  const percentualOriginal = percentualDaMeta(config, meta?.id);
+  const [porcento, setPorcento] = useState(percentualOriginal);
+  const maximo = Math.max(percentualDisponivelParaMeta(config, meta?.id), percentualOriginal);
+
+  const previsao =
+    renda > 0 && typeof alvo === 'number' && alvo > 0
+      ? analisarPrazo(
+          {
+            id: 'previsao',
+            valor_alvo: alvo,
+            valor_acumulado: meta?.valor_acumulado ?? 0,
+            prazo_desejado: prazoDesejado || null,
+          },
+          {
+            renda_mensal_estimada: renda,
+            alocacao_metas: [{ meta_id: 'previsao', percentual_da_renda: porcento }],
+          },
+          hoje,
+        )
+      : null;
+
+  // O percentual que faria a meta chegar no prazo desejado, se couber.
+  const sugerido =
+    previsao?.alcancavel === false && previsao.percentualNecessario !== null
+      ? Math.ceil(previsao.percentualNecessario)
+      : null;
 
   // Auxiliar da reserva de emergência.
   const [tipoDeRenda, setTipoDeRenda] = useState('clt');
@@ -326,9 +378,21 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
       concluida: meta?.concluida ?? false,
     };
 
+    const rendaInformada = !rendaGuardada && rendaNova ? rendaNova : null;
+    const mudouOrcamento =
+      podeConfigurar && (porcento !== percentualOriginal || rendaInformada !== null);
+
+    const versao = mudouOrcamento
+      ? (metaId) =>
+          versaoComPercentualDaMeta(configuracoes(estado), metaId, porcento, {
+            hoje,
+            renda: rendaInformada,
+            perfisIds: perfisAtivos(estado).map((p) => p.id),
+          })
+      : undefined;
+
     try {
-      if (editando) await atualizar('metas', meta.id, dados);
-      else await criar('metas', dados);
+      await salvarMeta({ id: meta?.id, dados, versao });
       aoFechar();
     } catch (falha) {
       setErro(falha.message);
@@ -338,24 +402,6 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
   return (
     <Folha titulo={editando ? 'Editar meta' : 'Nova meta'} aoFechar={aoFechar}>
       <form className="formulario" onSubmit={enviar}>
-        <Campo id="tipo-meta" rotulo="Tipo">
-          <select
-            id="tipo-meta"
-            className="entrada"
-            value={tipo}
-            onChange={(e) => {
-              setTipo(e.target.value);
-              setIcone(TIPOS_DE_META[e.target.value]?.icone ?? 'estrela');
-            }}
-          >
-            {Object.entries(TIPOS_DE_META).map(([valor, info]) => (
-              <option key={valor} value={valor}>
-                {info.rotulo}
-              </option>
-            ))}
-          </select>
-        </Campo>
-
         <Campo id="nome-meta" rotulo="Nome">
           <input
             id="nome-meta"
@@ -374,60 +420,6 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
           />
         </Campo>
 
-        <SeletorDeIcone valor={icone} aoEscolher={setIcone} cor="var(--destaque)" />
-
-        {/* ---- Auxiliar da reserva ---- */}
-        {tipo === 'reserva_emergencia' && !editando && (
-          <div className="cartao" style={{ padding: 16, boxShadow: 'none' }}>
-            <div className="cartao__titulo">Quanto guardar?</div>
-
-            <div className="formulario">
-              <Campo
-                id="tipo-renda"
-                rotulo="Como é sua renda"
-                dica="Quanto mais imprevisível, maior o colchão recomendado."
-              >
-                <select
-                  id="tipo-renda"
-                  className="entrada"
-                  value={tipoDeRenda}
-                  onChange={(e) => setTipoDeRenda(e.target.value)}
-                >
-                  {Object.entries(MESES_DE_RESERVA).map(([valor, info]) => (
-                    <option key={valor} value={valor}>
-                      {info.rotulo} — {info.meses} meses
-                    </option>
-                  ))}
-                </select>
-              </Campo>
-
-              <CampoValor
-                id="essenciais"
-                rotulo="Suas despesas essenciais por mês"
-                dica="Moradia, mercado, transporte, saúde — o que você paga mesmo num mês ruim."
-                valor={essenciais}
-                aoMudar={setEssenciais}
-                moeda={moeda}
-              />
-
-              {sugestao && (
-                <Aviso tipo="informacao">
-                  {sugestao.explicacao} Isso dá{' '}
-                  <strong>{dinheiro(sugestao.valorAlvo, moeda)}</strong>.
-                  <button
-                    type="button"
-                    className="botao"
-                    style={{ marginTop: 10 }}
-                    onClick={() => setAlvo(sugestao.valorAlvo)}
-                  >
-                    Usar este valor
-                  </button>
-                </Aviso>
-              )}
-            </div>
-          </div>
-        )}
-
         <CampoValor
           id="alvo"
           rotulo={tipo === 'despesa_anual' ? 'Valor da despesa' : 'Quanto quero juntar'}
@@ -436,49 +428,179 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
           moeda={moeda}
         />
 
-        <Campo
-          id="prazo"
-          rotulo={tipo === 'despesa_anual' ? 'Quando vence' : 'Prazo desejado'}
-          dica={
-            tipo === 'despesa_anual'
-              ? 'O app divide o valor pelos meses que faltam.'
-              : 'Opcional. O app avisa se o ritmo atual não for suficiente.'
-          }
-        >
-          <input
-            id="prazo"
-            className="entrada"
-            type="date"
-            value={prazoDesejado}
-            onChange={(e) => setPrazoDesejado(e.target.value)}
-          />
-        </Campo>
-
-        {plano && (
-          <Aviso tipo="informacao">
-            {plano.atrasado ? (
-              <>Esta data já passou. O valor todo precisa entrar agora.</>
-            ) : (
-              <>
-                Guardando <strong>{dinheiro(plano.valorMensal, moeda)}</strong> por mês durante{' '}
-                {duracaoEmMeses(plano.mesesConsiderados)}, o boleto não vira emergência.
-              </>
+        {/* ---- Quanto da renda vai para ela, e o prazo que isso dá ---- */}
+        {podeConfigurar ? (
+          <>
+            {!rendaGuardada && (
+              <CampoValor
+                id="renda-meta"
+                rotulo="Renda mensal do grupo"
+                dica="Serve para calcular o prazo. Fica guardada no orçamento."
+                valor={rendaNova}
+                aoMudar={setRendaNova}
+                moeda={moeda}
+              />
             )}
-          </Aviso>
+
+            {maximo === 0 ? (
+              <Aviso tipo="informacao">
+                A renda já está toda dividida entre o livre para gastar e as outras metas. Para
+                sobrar espaço, diminua o “livre para gastar” em Configurações › Orçamento.
+              </Aviso>
+            ) : (
+              <Campo
+                id="porcento-meta"
+                rotulo={`Quanto da renda vai para ela: ${percentual(porcento, 0)}`}
+                dica={`Dá para usar até ${percentual(maximo, 0)} sem passar da renda.`}
+              >
+                <input
+                  id="porcento-meta"
+                  className="entrada"
+                  type="range"
+                  min={0}
+                  max={maximo}
+                  step={1}
+                  value={Math.min(porcento, maximo)}
+                  onChange={(e) => setPorcento(Number(e.target.value))}
+                />
+              </Campo>
+            )}
+
+            <PrevisaoDaMeta
+              previsao={previsao}
+              porcento={porcento}
+              renda={renda}
+              moeda={moeda}
+              prazoDesejado={prazoDesejado}
+              sugerido={sugerido !== null && sugerido <= maximo ? sugerido : null}
+              aoUsarSugerido={setPorcento}
+            />
+          </>
+        ) : (
+          percentualOriginal > 0 && (
+            <p className="campo__dica">
+              Recebe {percentual(percentualOriginal, 0)} da renda por mês. Quem cuida do orçamento
+              pode mudar esse número.
+            </p>
+          )
         )}
+
+        {/* ---- O resto, para quem quiser ---- */}
+        <details className="mais-opcoes">
+          <summary>Mais opções</summary>
+
+          <div className="formulario">
+            <Campo id="tipo-meta" rotulo="Tipo">
+              <select
+                id="tipo-meta"
+                className="entrada"
+                value={tipo}
+                onChange={(e) => {
+                  setTipo(e.target.value);
+                  setIcone(TIPOS_DE_META[e.target.value]?.icone ?? 'estrela');
+                }}
+              >
+                {Object.entries(TIPOS_DE_META).map(([valor, info]) => (
+                  <option key={valor} value={valor}>
+                    {info.rotulo}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+
+            {/* ---- Auxiliar da reserva ---- */}
+            {tipo === 'reserva_emergencia' && !editando && (
+              <div className="cartao" style={{ padding: 16, boxShadow: 'none' }}>
+                <div className="cartao__titulo">Quanto guardar?</div>
+
+                <div className="formulario">
+                  <Campo
+                    id="tipo-renda"
+                    rotulo="Como é sua renda"
+                    dica="Quanto mais imprevisível, maior o colchão recomendado."
+                  >
+                    <select
+                      id="tipo-renda"
+                      className="entrada"
+                      value={tipoDeRenda}
+                      onChange={(e) => setTipoDeRenda(e.target.value)}
+                    >
+                      {Object.entries(MESES_DE_RESERVA).map(([valor, info]) => (
+                        <option key={valor} value={valor}>
+                          {info.rotulo} — {info.meses} meses
+                        </option>
+                      ))}
+                    </select>
+                  </Campo>
+
+                  <CampoValor
+                    id="essenciais"
+                    rotulo="Suas despesas essenciais por mês"
+                    dica="Moradia, mercado, transporte, saúde — o que você paga mesmo num mês ruim."
+                    valor={essenciais}
+                    aoMudar={setEssenciais}
+                    moeda={moeda}
+                  />
+
+                  {sugestao && (
+                    <Aviso tipo="informacao">
+                      {sugestao.explicacao} Isso dá{' '}
+                      <strong>{dinheiro(sugestao.valorAlvo, moeda)}</strong>.
+                      <button
+                        type="button"
+                        className="botao"
+                        style={{ marginTop: 10 }}
+                        onClick={() => setAlvo(sugestao.valorAlvo)}
+                      >
+                        Usar este valor
+                      </button>
+                    </Aviso>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <Campo
+              id="prazo"
+              rotulo={tipo === 'despesa_anual' ? 'Quando vence' : 'Até quando quero chegar lá'}
+              dica={
+                tipo === 'despesa_anual'
+                  ? 'O app divide o valor pelos meses que faltam.'
+                  : 'Opcional. O app avisa se o percentual não for suficiente.'
+              }
+            >
+              <input
+                id="prazo"
+                className="entrada"
+                type="date"
+                value={prazoDesejado}
+                onChange={(e) => setPrazoDesejado(e.target.value)}
+              />
+            </Campo>
+
+            {plano && (
+              <Aviso tipo="informacao">
+                {plano.atrasado ? (
+                  <>Esta data já passou. O valor todo precisa entrar agora.</>
+                ) : (
+                  <>
+                    Guardando <strong>{dinheiro(plano.valorMensal, moeda)}</strong> por mês
+                    durante {duracaoEmMeses(plano.mesesConsiderados)}, o boleto não vira
+                    emergência.
+                  </>
+                )}
+              </Aviso>
+            )}
+
+            <SeletorDeIcone valor={icone} aoEscolher={setIcone} cor="var(--destaque)" />
+          </div>
+        </details>
 
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
         <button type="submit" className="botao botao--destaque botao--grande" disabled={!podeSalvar}>
           {salvando ? 'Salvando…' : editando ? 'Salvar alterações' : 'Criar meta'}
         </button>
-
-        {!editando && (
-          <p className="campo__dica">
-            Depois de criar, defina em Configurações quantos por cento da renda vão para esta meta
-            todo mês.
-          </p>
-        )}
 
         {editando &&
           (confirmando ? (
@@ -521,6 +643,60 @@ function FolhaDeMeta({ meta, config, aoFechar }) {
           ))}
       </form>
     </Folha>
+  );
+}
+
+/** O quadro "chega lá em…", recalculado a cada mexida. */
+function PrevisaoDaMeta({ previsao, porcento, renda, moeda, prazoDesejado, sugerido, aoUsarSugerido }) {
+  if (!renda) {
+    return <p className="campo__dica">Informe a renda para o app calcular o prazo.</p>;
+  }
+  if (!previsao) {
+    return <p className="campo__dica">Informe quanto quer juntar para ver o prazo.</p>;
+  }
+  if (porcento === 0) {
+    return (
+      <p className="campo__dica">
+        Escolha quantos por cento da renda vão para esta meta e o app calcula quanto tempo leva.
+      </p>
+    );
+  }
+
+  return (
+    <div className="previsao-meta" aria-live="polite">
+      <div className="previsao-meta__linha">
+        <span>Por mês</span>
+        <strong className="numero">{dinheiro(previsao.aporteMensal, moeda)}</strong>
+      </div>
+      <div className="previsao-meta__linha">
+        <span>Chega lá em</span>
+        <strong>{duracaoEmMeses(previsao.mesesNecessarios)}</strong>
+      </div>
+      {previsao.dataEstimada && previsao.mesesNecessarios > 0 && (
+        <div className="previsao-meta__data">
+          {formatarCompetencia(competenciaDe(previsao.dataEstimada))}
+        </div>
+      )}
+
+      {previsao.alcancavel === false && (
+        <div className="previsao-meta__aviso">
+          Não chega até {formatarData(prazoDesejado)}.
+          {sugerido !== null && (
+            <>
+              {' '}
+              Com {percentual(sugerido, 0)} da renda chega.{' '}
+              <button type="button" className="link-botao" onClick={() => aoUsarSugerido(sugerido)}>
+                Usar {percentual(sugerido, 0)}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="previsao-meta__nota">
+        É uma previsão: o valor da meta só sobe quando você toca em “Guardar dinheiro”.
+      </div>
+    </div>
   );
 }
 

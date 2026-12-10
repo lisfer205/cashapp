@@ -49,7 +49,9 @@ import {
   validarGrupo,
   validarLancamento,
   validarMeta,
+  validarConferencia,
   validarPagamento,
+  validarPagamentoDeFatura,
   validarPatrimonio,
   validarPerfil,
 } from './regras/entidades.js';
@@ -248,6 +250,7 @@ ler('/api/dados', ({ modelo, perfilId }) => {
         nome: grupo.nome,
         moeda: grupo.moeda,
         configuracoes_versionadas: grupo.configuracoes_versionadas ?? [],
+        conferencias: grupo.conferencias ?? [],
       },
       perfil: resumoDePerfil(perfil, { incluirPermissoes: true }),
       perfis: modelo.perfis.map((p) =>
@@ -483,7 +486,9 @@ escrever('POST', '/api/metas/:id/aportes', 'Aporte em meta', ({ modelo, perfilId
 
 escrever('POST', '/api/patrimonio/:id/avaliacoes', 'Avaliação de bem', ({ modelo, perfilId, corpo, parametros, gerar }) => {
   contextoDoGrupo(modelo, perfilId, { permissao: 'gerenciar_patrimonio' });
-  const avaliacao = validarAvaliacao(corpo);
+  // A hora do registro decide, no saldo dos bancos, quais
+  // lancamentos do mesmo dia ja estavam dentro do valor digitado.
+  const avaliacao = { ...validarAvaliacao(corpo), registrado_em: gerar.agora() };
   const bem = acharOuFalhar(modelo.patrimonio, parametros.id, 'O bem');
 
   if (!bem.historico_valores) bem.historico_valores = [];
@@ -495,6 +500,63 @@ escrever('POST', '/api/patrimonio/:id/avaliacoes', 'Avaliação de bem', ({ mode
   bem.atualizado_em = gerar.agora();
 
   return { status: 201, dados: { item: bem } };
+});
+
+// ---- Fatura de cartao: pagar, e desfazer um pagamento errado ----
+
+escrever('POST', '/api/formas-pagamento/:id/pagamentos', 'Pagamento de fatura', ({ modelo, perfilId, corpo, parametros, gerar }) => {
+  const contexto = contextoDoGrupo(modelo, perfilId, { permissao: 'lancar_proprio' });
+  const cartao = acharOuFalhar(modelo.formas_pagamento, parametros.id, 'O cartão');
+
+  if (cartao.tipo !== 'cartao_credito') {
+    throw new ErroHttp(400, 'Só cartão de crédito tem fatura para pagar.', 'sem_fatura');
+  }
+
+  const pagamento = {
+    id: gerar.id(),
+    ...validarPagamentoDeFatura(corpo, contexto),
+    perfil_id: contexto.sessao.perfil.id,
+    // A hora decide, no saldo do banco, se o pagamento ja estava
+    // dentro de um saldo digitado no mesmo dia.
+    registrado_em: gerar.agora(),
+  };
+
+  if (!cartao.pagamentos_fatura) cartao.pagamentos_fatura = [];
+  cartao.pagamentos_fatura.push(pagamento);
+  cartao.atualizado_em = gerar.agora();
+
+  return { status: 201, dados: { item: pagamento } };
+});
+
+escrever('DELETE', '/api/formas-pagamento/:id/pagamentos/:pagamentoId', 'Pagamento de fatura desfeito', ({ modelo, perfilId, parametros, gerar }) => {
+  contextoDoGrupo(modelo, perfilId, { permissao: 'lancar_proprio' });
+  const cartao = acharOuFalhar(modelo.formas_pagamento, parametros.id, 'O cartão');
+  const pagamento = acharOuFalhar(cartao.pagamentos_fatura, parametros.pagamentoId, 'O pagamento');
+
+  cartao.pagamentos_fatura = cartao.pagamentos_fatura.filter((p) => p !== pagamento);
+  cartao.atualizado_em = gerar.agora();
+
+  return { status: 200, dados: { item: pagamento } };
+});
+
+// ---- Conferencia do mes ----
+
+escrever('POST', '/api/conferencias', 'Conferência dos saldos', ({ modelo, perfilId, corpo, gerar }) => {
+  const contexto = contextoDoGrupo(modelo, perfilId, { permissao: 'gerenciar_patrimonio' });
+  const agora = gerar.agora();
+
+  const conferencia = {
+    id: gerar.id(),
+    ...validarConferencia(corpo, contexto),
+    perfil_id: contexto.sessao.perfil.id,
+    registrado_em: agora,
+  };
+
+  const grupo = grupoDo(modelo);
+  if (!grupo.conferencias) grupo.conferencias = [];
+  grupo.conferencias.push(conferencia);
+
+  return { status: 201, dados: { item: conferencia } };
 });
 
 escrever('POST', '/api/emprestimos/:id/pagamentos', 'Pagamento de empréstimo', ({ modelo, perfilId, corpo, parametros, gerar }) => {
@@ -556,6 +618,7 @@ ler('/api/backup', ({ modelo, perfilId, gerar }) => {
         nome: grupo.nome,
         moeda: grupo.moeda,
         configuracoes_versionadas: grupo.configuracoes_versionadas ?? [],
+        conferencias: grupo.conferencias ?? [],
       },
       perfis: modelo.perfis.map((p) => ({
         id: p.id,
@@ -630,6 +693,9 @@ escrever(
     if (corpo.grupo?.moeda) grupo.moeda = codigoMoeda(corpo.grupo.moeda);
     if (Array.isArray(corpo.grupo?.configuracoes_versionadas)) {
       grupo.configuracoes_versionadas = corpo.grupo.configuracoes_versionadas;
+    }
+    if (Array.isArray(corpo.grupo?.conferencias)) {
+      grupo.conferencias = corpo.grupo.conferencias;
     }
     grupo.restaurado_em = gerar.agora();
 

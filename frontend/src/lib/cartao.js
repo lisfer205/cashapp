@@ -177,17 +177,51 @@ export function faturasDoCartao(cartao, lancamentos, hoje) {
 
   const faturas = [...porCompetencia.entries()].map(([competencia, itens]) => {
     const ciclo = cicloDaFatura(cartao, competencia);
+    const total = somarPor(itens, (l) => l.valor);
+
+    // O que ja foi pago desta fatura (pode ser em mais de uma vez).
+    const pagamentos = (cartao.pagamentos_fatura ?? []).filter(
+      (p) => p.competencia === competencia,
+    );
+    const pago = somarPor(pagamentos, (p) => p.valor);
 
     return {
       cartao_id: cartao.id,
       ...ciclo,
       itens: [...itens].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0)),
-      total: somarPor(itens, (l) => l.valor),
+      total,
       quantidade: itens.length,
       situacao: situacaoDaFatura(ciclo, hoje),
       diasAteVencer: diferencaEmDias(hoje, ciclo.vencimento),
+      pagamentos,
+      pago,
+      restante: Math.max(0, total - pago),
+      paga: total > 0 && pago >= total,
     };
   });
+
+  // Fatura que so tem pagamento (compras apagadas depois) continua
+  // aparecendo: senao o pagamento sumiria da tela sem explicacao.
+  for (const pagamento of cartao.pagamentos_fatura ?? []) {
+    if (faturas.some((f) => f.competencia === pagamento.competencia)) continue;
+    const ciclo = cicloDaFatura(cartao, pagamento.competencia);
+    const pagamentos = cartao.pagamentos_fatura.filter(
+      (p) => p.competencia === pagamento.competencia,
+    );
+    faturas.push({
+      cartao_id: cartao.id,
+      ...ciclo,
+      itens: [],
+      total: 0,
+      quantidade: 0,
+      situacao: situacaoDaFatura(ciclo, hoje),
+      diasAteVencer: diferencaEmDias(hoje, ciclo.vencimento),
+      pagamentos,
+      pago: somarPor(pagamentos, (p) => p.valor),
+      restante: 0,
+      paga: false,
+    });
+  }
 
   return faturas.sort((a, b) => (a.competencia < b.competencia ? -1 : 1));
 }
@@ -353,6 +387,8 @@ export function faturasVencendo(cartoes, lancamentos, hoje, dias = 3) {
 
     for (const fatura of faturasDoCartao(cartao, lancamentos, hoje)) {
       if (fatura.total <= 0) continue;
+      // Ja paga: nao ha o que lembrar.
+      if (fatura.paga) continue;
       if (fatura.situacao !== 'a_vencer') continue;
       if (fatura.diasAteVencer > dias) continue;
 
@@ -364,7 +400,7 @@ export function faturasVencendo(cartoes, lancamentos, hoje, dias = 3) {
         competencia: fatura.competencia,
         vencimento: fatura.vencimento,
         diasAteVencer: fatura.diasAteVencer,
-        total: fatura.total,
+        total: fatura.restante,
       });
     }
   }

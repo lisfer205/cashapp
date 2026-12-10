@@ -1392,6 +1392,174 @@ teste('foto recusa o que nao e JPEG em base64 pequeno', async () => {
   }
 });
 
+teste('lancamento escolhe o banco; cartao de credito nao mexe no banco', async () => {
+  const banco = await chamar('/api/patrimonio', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { nome: 'Banco do teste', tipo: 'conta', valor_atual: 100000, data_aquisicao: '2026-08-01' },
+  });
+  const carro = await chamar('/api/patrimonio', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { nome: 'Carro', tipo: 'veiculo', valor_atual: 100000, data_aquisicao: '2026-08-01' },
+  });
+  const cartao = await chamar('/api/formas-pagamento', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { tipo: 'cartao_credito', nome: 'Cartao do banco', dia_fechamento: 5, dia_vencimento: 15 },
+  });
+
+  const lancar = (extra) =>
+    chamar('/api/lancamentos', {
+      metodo: 'POST',
+      perfil: admin,
+      corpo: {
+        tipo: 'despesa',
+        valor: 1000,
+        data: '2026-08-20',
+        descricao: 'Padaria',
+        perfil_id: admin.id,
+        categoria_id: categoriaId,
+        forma_pagamento_id: formaId,
+        ...extra,
+      },
+    });
+
+  const comBanco = await lancar({ conta_id: banco.dados.item.id });
+  conferirIgual(comBanco.status, 201, 'aceita o banco');
+  conferirIgual(comBanco.dados.item.conta_id, banco.dados.item.id, 'guarda o banco');
+
+  const semBanco = await lancar({});
+  conferirIgual(semBanco.dados.item.conta_id, null, 'banco e opcional');
+
+  // Carro nao e banco: dinheiro nao sai dele.
+  const doCarro = await lancar({ conta_id: carro.dados.item.id });
+  conferirIgual(doCarro.status, 400, 'recusa bem que nao e banco');
+
+  const noCartao = await lancar({
+    conta_id: banco.dados.item.id,
+    forma_pagamento_id: cartao.dados.item.id,
+  });
+  conferirIgual(noCartao.status, 201, 'compra no cartao passa');
+  conferirIgual(noCartao.dados.item.conta_id, null, 'mas sem banco: sai quando pagar a fatura');
+});
+
+teste('atualizar o saldo guarda a hora do registro', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const banco = dados.patrimonio.find((b) => b.nome === 'Banco do teste');
+
+  const { status } = await chamar(`/api/patrimonio/${banco.id}/avaliacoes`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { data: '2026-08-25', valor: 90000 },
+  });
+  conferirIgual(status, 201, 'status');
+
+  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
+  const avaliacao = depois.patrimonio.find((b) => b.id === banco.id).historico_valores.at(-1);
+  conferir(typeof avaliacao.registrado_em === 'string', 'deveria guardar a hora');
+});
+
+teste('ajuste da conferencia: sem forma de pagamento, mas com banco', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const banco = dados.patrimonio.find((b) => b.nome === 'Banco do teste');
+
+  const ajuste = (extra) =>
+    chamar('/api/lancamentos', {
+      metodo: 'POST',
+      perfil: admin,
+      corpo: {
+        tipo: 'receita',
+        valor: 1234,
+        data: '2026-09-01',
+        descricao: 'Juros do CDI',
+        perfil_id: admin.id,
+        categoria_id: categoriaDeReceitaId,
+        ajuste: true,
+        ...extra,
+      },
+    });
+
+  const certo = await ajuste({ conta_id: banco.id });
+  conferirIgual(certo.status, 201, 'ajuste sem forma passa');
+  conferirIgual(certo.dados.item.ajuste, true, 'fica marcado como ajuste');
+  conferirIgual(certo.dados.item.forma_pagamento_id, null, 'sem forma');
+
+  const semBanco = await ajuste({});
+  conferirIgual(semBanco.status, 400, 'ajuste sem banco nao serve');
+
+  // Lancamento comum continua exigindo a forma.
+  const comum = await ajuste({ ajuste: false, conta_id: banco.id });
+  conferirIgual(comum.status, 400, 'lancamento comum sem forma e recusado');
+});
+
+teste('pagar a fatura, e desfazer', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const banco = dados.patrimonio.find((b) => b.nome === 'Banco do teste');
+  const cartao = dados.formas_pagamento.find((f) => f.nome === 'Cartao do banco');
+
+  const pagou = await chamar(`/api/formas-pagamento/${cartao.id}/pagamentos`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { competencia: '2026-09', data: '2026-09-15', valor: 1000, conta_id: banco.id },
+  });
+  conferirIgual(pagou.status, 201, 'status');
+  conferir(typeof pagou.dados.item.registrado_em === 'string', 'guarda a hora');
+
+  // Conta corrente nao tem fatura.
+  const naConta = await chamar(`/api/formas-pagamento/${formaId}/pagamentos`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { competencia: '2026-09', data: '2026-09-15', valor: 1000 },
+  });
+  conferirIgual(naConta.status, 400, 'so cartao de credito');
+
+  const mesErrado = await chamar(`/api/formas-pagamento/${cartao.id}/pagamentos`, {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { competencia: '2026-13', data: '2026-09-15', valor: 1000 },
+  });
+  conferirIgual(mesErrado.status, 400, 'mes invalido');
+
+  const desfez = await chamar(
+    `/api/formas-pagamento/${cartao.id}/pagamentos/${pagou.dados.item.id}`,
+    { metodo: 'DELETE', perfil: admin },
+  );
+  conferirIgual(desfez.status, 200, 'desfaz');
+
+  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
+  const semPagamento = depois.formas_pagamento.find((f) => f.id === cartao.id);
+  conferirIgual(semPagamento.pagamentos_fatura.length, 0, 'o pagamento saiu');
+});
+
+teste('conferencia do mes fica registrada no grupo', async () => {
+  const { dados } = await chamar('/api/dados', { perfil: admin });
+  const banco = dados.patrimonio.find((b) => b.nome === 'Banco do teste');
+
+  const { status } = await chamar('/api/conferencias', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: {
+      competencia: '2026-08',
+      data: '2026-09-01',
+      contas: [{ conta_id: banco.id, saldo_app: 88000, saldo_banco: 89234 }],
+    },
+  });
+  conferirIgual(status, 201, 'status');
+
+  const { dados: depois } = await chamar('/api/dados', { perfil: admin });
+  const registrada = depois.grupo.conferencias.at(-1);
+  conferirIgual(registrada.competencia, '2026-08', 'o mes');
+  conferirIgual(registrada.perfil_id, admin.id, 'quem conferiu');
+
+  const vazia = await chamar('/api/conferencias', {
+    metodo: 'POST',
+    perfil: admin,
+    corpo: { competencia: '2026-08', data: '2026-09-01', contas: [] },
+  });
+  conferirIgual(vazia.status, 400, 'sem banco nao e conferencia');
+});
+
 teste('qualquer um gera convite para outro aparelho seu', async () => {
   const { status, dados } = await chamar(`/api/perfis/${membro.id}/convite`, {
     metodo: 'POST',

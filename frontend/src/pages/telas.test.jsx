@@ -18,7 +18,7 @@
  * ===============================================================
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -645,5 +645,182 @@ describe('meta: o percentual da renda fica no cadastro dela', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Criar primeira meta' }));
     expect(screen.getByLabelText('Renda mensal do grupo')).toBeTruthy();
+  });
+});
+
+describe('lançamento: de qual banco sai, em qual entra', () => {
+  const BANCO = {
+    id: 'b-itau',
+    nome: 'Itaú',
+    tipo: 'conta',
+    valor_atual: 100000,
+    data_aquisicao: '2026-08-01',
+    historico_valores: [],
+  };
+  const OUTRO_BANCO = { ...BANCO, id: 'b-nu', nome: 'Nubank' };
+
+  function comBancos(bancos, extras = {}) {
+    const estado = estadoCheio();
+    return { ...estado, patrimonio: [...estado.patrimonio, ...bancos], ...extras };
+  }
+
+  it('com um banco só, ele já vem marcado', () => {
+    useDados.setState(comBancos([BANCO]));
+    montar(() => <FolhaDeLancamento aoFechar={() => {}} />);
+
+    expect(screen.getByLabelText('Sai de').value).toBe('b-itau');
+    // O carro não é banco: não aparece na lista.
+    expect(screen.queryByRole('option', { name: 'Onix' })).toBeNull();
+  });
+
+  it('vem marcado o último banco que a pessoa usou', () => {
+    const estado = comBancos([BANCO, OUTRO_BANCO]);
+    estado.lancamentos = [
+      ...estado.lancamentos,
+      { ...estado.lancamentos[0], id: 'x1', conta_id: 'b-itau', criado_em: '2026-08-01T10:00:00Z' },
+      { ...estado.lancamentos[0], id: 'x2', conta_id: 'b-nu', criado_em: '2026-08-02T10:00:00Z' },
+    ];
+    useDados.setState(estado);
+    montar(() => <FolhaDeLancamento aoFechar={() => {}} />);
+
+    expect(screen.getByLabelText('Sai de').value).toBe('b-nu');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Receita' }));
+    expect(screen.getByLabelText('Entra em')).toBeTruthy();
+  });
+
+  it('no cartão de crédito o banco some: sai quando pagar a fatura', () => {
+    useDados.setState(comBancos([BANCO]));
+    montar(() => <FolhaDeLancamento aoFechar={() => {}} />);
+
+    fireEvent.change(screen.getByLabelText('Forma de pagamento'), { target: { value: 'f1' } });
+    expect(screen.queryByLabelText('Sai de')).toBeNull();
+    expect(screen.getByText(/quando a fatura é paga/)).toBeTruthy();
+  });
+
+  it('sem banco no patrimônio, o campo nem aparece', () => {
+    useDados.setState(estadoCheio());
+    montar(() => <FolhaDeLancamento aoFechar={() => {}} />);
+
+    expect(screen.queryByLabelText('Sai de')).toBeNull();
+  });
+});
+
+describe('conferência do mês', () => {
+  // Cadastrado em julho com R$ 1.000,00; hoje é 25/08/2026.
+  const BANCO = {
+    id: 'b-itau',
+    nome: 'Itaú',
+    tipo: 'conta',
+    valor_atual: 100000,
+    data_aquisicao: '2026-07-01',
+    criado_em: '2026-07-01T10:00:00.000Z',
+    historico_valores: [],
+  };
+  const RENDIMENTO = { ...CATEGORIA_DE_RECEITA, id: 'c-rend', nome: 'Rendimento de investimentos' };
+
+  function comBanco(extras = {}) {
+    const estado = estadoCheio();
+    return {
+      ...estado,
+      patrimonio: [...estado.patrimonio, BANCO],
+      categorias: [...estado.categorias, RENDIMENTO],
+      ...extras,
+    };
+  }
+
+  it('o Início lembra de conferir o mês passado', () => {
+    useDados.setState(comBanco());
+    montar(Inicio);
+
+    expect(screen.getByText('Conferir os saldos de julho de 2026')).toBeTruthy();
+  });
+
+  it('mês já conferido não aparece mais', () => {
+    const estado = comBanco();
+    estado.grupo = { ...estado.grupo, conferencias: [{ competencia: '2026-07' }] };
+    useDados.setState(estado);
+    montar(Inicio);
+
+    expect(screen.queryByText(/Conferir os saldos/)).toBeNull();
+  });
+
+  it('a diferença vira um ajuste de rendimento, e o mês fica conferido', async () => {
+    const concluirConferencia = vi.fn().mockResolvedValue({});
+    useDados.setState(comBanco({ concluirConferencia }));
+    montar(Inicio);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Conferir agora' }));
+    // O banco mostra R$ 1.012,34: R$ 12,34 de juros que ninguém lançou.
+    fireEvent.change(screen.getByLabelText(/Saldo no banco hoje/), { target: { value: '1012,34' } });
+
+    expect(screen.getByText('Tem a mais no banco:', { exact: false })).toBeTruthy();
+    expect(screen.getByLabelText('Entra como receita em').value).toBe('c-rend');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Concluir conferência' }));
+    await vi.waitFor(() => expect(concluirConferencia).toHaveBeenCalled());
+
+    const { ajustes, conferencia } = concluirConferencia.mock.calls[0][0];
+    expect(ajustes).toHaveLength(1);
+    expect(ajustes[0]).toMatchObject({
+      tipo: 'receita',
+      valor: 1234,
+      conta_id: 'b-itau',
+      categoria_id: 'c-rend',
+      ajuste: true,
+    });
+    expect(conferencia).toMatchObject({
+      competencia: '2026-07',
+      contas: [{ conta_id: 'b-itau', saldo_app: 100000, saldo_banco: 101234 }],
+    });
+  });
+
+  it('"Está igual" fecha sem ajuste nenhum', async () => {
+    const concluirConferencia = vi.fn().mockResolvedValue({});
+    useDados.setState(comBanco({ concluirConferencia }));
+    montar(Inicio);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Conferir agora' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Está igual' }));
+    expect(screen.getByText(/Bate certinho/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Concluir conferência' }));
+    await vi.waitFor(() => expect(concluirConferencia).toHaveBeenCalled());
+    expect(concluirConferencia.mock.calls[0][0].ajustes).toEqual([]);
+  });
+});
+
+describe('foto de perfil', () => {
+  it('sem foto, não há texto: tocar na bolinha basta', () => {
+    useDados.setState(estadoCheio());
+    montar(Mais);
+
+    expect(screen.queryByText('Pôr foto')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pôr uma foto sua' })).toBeTruthy();
+  });
+});
+
+describe('pagar a fatura', () => {
+  it('a folha do cartão acompanha o pagamento feito nela', () => {
+    // Compra no cartão de R$ 450,00 em 20/08 (fixture): fatura de setembro.
+    const estado = estadoCheio();
+    useDados.setState(estado);
+    montar(Cartoes);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ver faturas' })[0]);
+    expect(screen.getByRole('button', { name: /Pagar fatura/ })).toBeTruthy();
+
+    // O servidor respondeu: o cartão agora tem o pagamento.
+    const pago = {
+      ...estado.formas_pagamento[0],
+      pagamentos_fatura: [
+        { id: 'pg', competencia: '2026-09', data: '2026-08-25', valor: 45000, conta_id: null },
+      ],
+    };
+    act(() => {
+      useDados.setState({ formas_pagamento: [pago, ...estado.formas_pagamento.slice(1)] });
+    });
+
+    expect(screen.queryByRole('button', { name: /Pagar fatura/ })).toBeNull();
+    expect(screen.getByText('Paga')).toBeTruthy();
   });
 });

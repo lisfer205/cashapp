@@ -29,8 +29,9 @@ removido e continua no histórico do Git.
 | 7 — Documentação final | ⬜ |
 | Visual — ícones no lugar de emoji; temas e cores | ✅ (10/12/2026, ver "Ícones e aparência") |
 | Simplificar — patrimônio, cartões, foto, metas, orçamento | ✅ (10/12/2026, ver "Mais simples") |
+| Bancos — saldo pelos lançamentos, pagar fatura, conferência do dia 1 | ✅ (10/12/2026, ver "Saldo dos bancos") |
 
-**627 testes**, todos passando. Os 74 da API antiga viraram os
+**660 testes**, todos passando. Os 74 da API antiga viraram os
 testes de `servidor/servidor.test.js`.
 Build limpo.
 
@@ -312,6 +313,37 @@ opções" (recolhido) ou fora da tela** — mas nada é apagado do dado.
 - **Orçamento**: renda e livre para gastar à vista; divisão entre
   pessoas, regra 50/30/20 e vigência recolhidos; sem tela de
   confirmação (toda mudança já é versão nova com data).
+
+### Saldo dos bancos
+
+O foco do app: o que compramos, o que temos de pagar, o que ganhamos
+— e no fim **tudo bate no centavo** com os bancos.
+
+- **Banco = bem de "dinheiro no banco"** no Patrimônio (o
+  vale-alimentação também). O lançamento ganhou `conta_id` ("Sai
+  de"/"Entra em"), opcional, já marcado com o último banco que a
+  pessoa usou para o mesmo tipo.
+- **Saldo é calculado**, não guardado: último valor registrado +
+  receitas − despesas − faturas pagas **depois** dele
+  (`valorEm` com `comMovimentos`). No mesmo dia, decide a hora:
+  avaliações e pagamentos guardam `registrado_em`, lançamentos têm
+  `criado_em`. Assim o que já estava no saldo digitado não conta
+  duas vezes.
+- **Cartão de crédito não tira do banco na compra.** Tira quando a
+  fatura é paga: `pagamentos_fatura` no próprio cartão (`POST` e
+  `DELETE /api/formas-pagamento/:id/pagamentos`). Pagar não é
+  despesa — as compras já foram. Pagamento parcial deixa o resto
+  em aberto; fatura paga não gera mais aviso.
+- **Conferência do dia 1** (`lib/conferencia.js`): do dia 1 em
+  diante o Início pede para conferir o mês anterior, até alguém
+  conferir. Para cada banco, "no app" × "no banco"; a diferença vira
+  **lançamento de ajuste** (`ajuste: true`, sem forma de pagamento,
+  com banco e categoria — rendimento já vem marcado). Ajuste
+  aparece nos resumos, mas **não come o limite de gastos**
+  (`lib/limites.js`). O mês fica em `grupo.conferencias`.
+- Banco já cadastrado **não tem o saldo trocado à mão**: o botão é
+  "Conferir com o banco", e a diferença vira ajuste. Nada some sem
+  explicação.
 
 ### Migração
 

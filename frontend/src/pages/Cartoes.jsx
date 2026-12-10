@@ -12,6 +12,8 @@ import { useMemo, useState } from 'react';
 
 import Aviso from '../components/Aviso.jsx';
 import BarraDeProgresso from '../components/BarraDeProgresso.jsx';
+import Campo from '../components/Campo.jsx';
+import CampoValor from '../components/CampoValor.jsx';
 import Folha from '../components/Folha.jsx';
 import FolhaDeFormaPagamento from '../components/FolhaDeFormaPagamento.jsx';
 import ListaVazia from '../components/ListaVazia.jsx';
@@ -24,6 +26,7 @@ import {
 } from '../lib/cartao.js';
 import { hoje as hojeDeVerdade, formatarCompetencia, formatarData } from '../lib/datas.js';
 import { dinheiro, percentual, pluralizar } from '../lib/formato.js';
+import { contasDoPatrimonio } from '../lib/patrimonio.js';
 import { formasAtivas, podeFazer, porId, useDados } from '../store/dados.js';
 import Icone from '../components/Icone.jsx';
 
@@ -253,8 +256,11 @@ function CartaoDeCredito({ cartao, todosOsCartoes, lancamentos, hoje, moeda, aoA
 }
 
 /** Detalhe: fatura atual item a item, e as futuras. */
-function DetalheDoCartao({ cartao, todosOsCartoes, aoFechar }) {
+function DetalheDoCartao({ cartao: aoAbrir, todosOsCartoes, aoFechar }) {
   const estado = useDados();
+  // A versão de agora, não a de quando a folha abriu: pagar a fatura
+  // aqui dentro muda o cartão, e a tela tem de mostrar isso.
+  const cartao = estado.formas_pagamento.find((f) => f.id === aoAbrir.id) ?? aoAbrir;
   const hoje = hojeDeVerdade();
   const moeda = estado.grupo?.moeda ?? 'BRL';
 
@@ -333,7 +339,9 @@ function DetalheDoCartao({ cartao, todosOsCartoes, aoFechar }) {
               <div className="linha">
                 <span className="linha__rotulo">Situação</span>
                 <span className="linha__valor">
-                  {fatura.situacao === 'aberta'
+                  {fatura.paga
+                    ? 'Paga'
+                    : fatura.situacao === 'aberta'
                     ? 'Aberta'
                     : fatura.situacao === 'a_vencer'
                       ? 'Fechada, a vencer'
@@ -341,6 +349,8 @@ function DetalheDoCartao({ cartao, todosOsCartoes, aoFechar }) {
                 </span>
               </div>
             </div>
+
+            <PagamentoDaFatura cartao={cartao} fatura={fatura} moeda={moeda} />
 
             {fatura.itens.length === 0 ? (
               <p className="campo__dica">Nenhuma compra nesta fatura.</p>
@@ -385,5 +395,174 @@ function DetalheDoCartao({ cartao, todosOsCartoes, aoFechar }) {
         </Aviso>
       )}
     </Folha>
+  );
+}
+
+// ---------------------------------------------------------------
+// Pagar a fatura
+// ---------------------------------------------------------------
+
+/**
+ * O que já foi pago desta fatura, e o botão de pagar o resto.
+ *
+ * Pagar não é despesa (as compras já foram, uma por uma): é o
+ * dinheiro saindo do banco para quitar o cartão. Por isso só mexe
+ * no saldo do banco escolhido, não no limite de gastos de ninguém.
+ */
+function PagamentoDaFatura({ cartao, fatura, moeda }) {
+  const estado = useDados();
+  const { pagarFatura, desfazerPagamentoDeFatura, salvando } = estado;
+  const hoje = hojeDeVerdade();
+  const podePagar = podeFazer(estado, 'lancar_proprio');
+
+  const contas = useMemo(() => contasDoPatrimonio(estado.patrimonio), [estado.patrimonio]);
+  const nomeDaConta = (id) => contas.find((c) => c.id === id)?.nome ?? 'banco removido';
+
+  const [pagando, setPagando] = useState(false);
+  const [valor, setValor] = useState(fatura.restante);
+  const [data, setData] = useState(hoje);
+  // Vem marcado o banco do último pagamento deste cartão; com um
+  // banco só, ele.
+  const [contaId, setContaId] = useState(() => {
+    const ultimo = [...(cartao.pagamentos_fatura ?? [])]
+      .filter((p) => contas.some((c) => c.id === p.conta_id))
+      .sort((a, b) => ((a.registrado_em ?? '') < (b.registrado_em ?? '') ? 1 : -1))[0];
+    return ultimo?.conta_id ?? (contas.length === 1 ? contas[0].id : '');
+  });
+  const [erro, setErro] = useState(null);
+
+  if (fatura.total <= 0 && fatura.pagamentos.length === 0) return null;
+
+  async function confirmar(evento) {
+    evento.preventDefault();
+    setErro(null);
+    try {
+      await pagarFatura(cartao.id, {
+        competencia: fatura.competencia,
+        data,
+        valor,
+        conta_id: contaId || null,
+      });
+      setPagando(false);
+    } catch (falha) {
+      setErro(falha.message);
+    }
+  }
+
+  return (
+    <div style={{ marginBottom: 18 }}>
+      {fatura.pagamentos.length > 0 && (
+        <div className="linhas" style={{ marginBottom: 12 }}>
+          {fatura.pagamentos.map((pagamento) => (
+            <div className="linha" key={pagamento.id}>
+              <span className="linha__rotulo">
+                Pago em {formatarData(pagamento.data)}
+                {pagamento.conta_id ? ` · ${nomeDaConta(pagamento.conta_id)}` : ''}
+                {podePagar && (
+                  <>
+                    {' · '}
+                    <button
+                      type="button"
+                      className="link-botao"
+                      disabled={salvando}
+                      onClick={() => desfazerPagamentoDeFatura(cartao.id, pagamento.id)}
+                    >
+                      Desfazer
+                    </button>
+                  </>
+                )}
+              </span>
+              <span className="linha__valor">{dinheiro(pagamento.valor, moeda)}</span>
+            </div>
+          ))}
+          {!fatura.paga && fatura.restante > 0 && (
+            <div className="linha">
+              <span className="linha__rotulo">Falta pagar</span>
+              <span className="linha__valor">{dinheiro(fatura.restante, moeda)}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {podePagar &&
+        !fatura.paga &&
+        fatura.restante > 0 &&
+        (pagando ? (
+          <form className="formulario cartao" style={{ padding: 16, boxShadow: 'none' }} onSubmit={confirmar}>
+            <CampoValor
+              id="valor-pagamento"
+              rotulo="Valor pago"
+              dica="Pagou só uma parte? Ponha o que pagou: o resto continua em aberto."
+              valor={valor}
+              aoMudar={setValor}
+              moeda={moeda}
+            />
+
+            <Campo id="data-pagamento" rotulo="Data">
+              <input
+                id="data-pagamento"
+                className="entrada"
+                type="date"
+                value={data}
+                onChange={(e) => setData(e.target.value)}
+                required
+              />
+            </Campo>
+
+            {contas.length > 0 ? (
+              <Campo
+                id="conta-pagamento"
+                rotulo="Sai de"
+                dica="O saldo deste banco no Patrimônio muda sozinho."
+              >
+                <select
+                  id="conta-pagamento"
+                  className="entrada"
+                  value={contaId}
+                  onChange={(e) => setContaId(e.target.value)}
+                >
+                  <option value="">Nenhum banco (não mexe no saldo)</option>
+                  {contas.map((conta) => (
+                    <option key={conta.id} value={conta.id}>
+                      {conta.nome}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+            ) : (
+              <p className="campo__dica">
+                Cadastre seus bancos no Patrimônio para o pagamento sair do saldo deles.
+              </p>
+            )}
+
+            {erro && <Aviso tipo="erro">{erro}</Aviso>}
+
+            <div className="linha-botoes">
+              <button
+                type="submit"
+                className="botao botao--destaque"
+                disabled={salvando || !(typeof valor === 'number' && valor > 0)}
+              >
+                {salvando ? 'Salvando…' : 'Confirmar pagamento'}
+              </button>
+              <button type="button" className="botao botao--fantasma" onClick={() => setPagando(false)}>
+                Cancelar
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button
+            type="button"
+            className="botao botao--destaque"
+            style={{ width: '100%' }}
+            onClick={() => {
+              setValor(fatura.restante);
+              setPagando(true);
+            }}
+          >
+            Pagar fatura · {dinheiro(fatura.restante, moeda)}
+          </button>
+        ))}
+    </div>
   );
 }

@@ -15,6 +15,7 @@
 
 import { DESTAQUES, MODOS } from '../../lib/aparencia.js';
 import { PREFIXO_DA_FOTO, TAMANHO_MAXIMO_DA_FOTO } from '../../lib/foto.js';
+import { grupoDoTipo } from '../../lib/patrimonio.js';
 import { CHAVES_DE_TIPO, usosPadrao, usosPossiveis } from './formas.js';
 import { ErroHttp } from './erros.js';
 import {
@@ -129,14 +130,23 @@ export function validarLancamento(bruto, { estado, perfisIds }) {
     }
   }
 
+  /**
+   * Ajuste da conferencia do mes: dinheiro que apareceu ou sumiu do
+   * banco sem compra nem salario (juros do CDI, tarifa). Nao passa
+   * por forma de pagamento nenhuma, mas precisa dizer de qual banco
+   * e — e o que faz o saldo bater no centavo.
+   */
+  const ajuste = booleano(dados.ajuste, false);
+
   const formaId = referencia(
     dados.forma_pagamento_id,
     tipo === 'receita' ? 'a forma de recebimento' : 'a forma de pagamento',
     idsDe(estado.formas_pagamento),
+    { obrigatorio: !ajuste },
   );
 
   // Nao se recebe salario por cartao de credito.
-  {
+  if (formaId) {
     const forma = (estado.formas_pagamento ?? []).find((f) => f.id === formaId);
     const usoNecessario = tipo === 'receita' ? 'recebimento' : 'pagamento';
     const usos = forma?.usos ?? usosPadrao(forma?.tipo);
@@ -154,6 +164,24 @@ export function validarLancamento(bruto, { estado, perfisIds }) {
 
   const valor = inteiro(dados.valor, 'o valor', { min: 1, max: VALOR_MAXIMO });
 
+  /**
+   * O banco de onde o dinheiro sai (despesa) ou onde entra
+   * (receita). Opcional: sem ele, nenhum saldo se mexe.
+   *
+   * Compra no cartao de credito nao tira do banco na hora: o
+   * dinheiro so sai quando a fatura e paga. Entao, para cartao, o
+   * banco e ignorado em vez de recusado — a tela ja esconde o
+   * campo, e um valor velho la dentro nao deve travar o salvar.
+   *
+   * Conta arquivada continua valendo como referencia: editar um
+   * lancamento antigo nao pode quebrar porque o banco foi fechado.
+   */
+  const ehCartaoDeCredito =
+    (estado.formas_pagamento ?? []).find((f) => f.id === formaId)?.tipo === 'cartao_credito';
+  const contaId = ehCartaoDeCredito
+    ? null
+    : referencia(dados.conta_id, 'o banco', idsDasContas(estado), { obrigatorio: ajuste });
+
   return {
     tipo,
     // Valor sempre positivo: o sinal fica no campo "tipo".
@@ -163,11 +191,86 @@ export function validarLancamento(bruto, { estado, perfisIds }) {
     perfil_id: referencia(dados.perfil_id, 'o perfil', perfisIds),
     categoria_id: categoriaId,
     forma_pagamento_id: formaId,
-    // Receita nao se divide entre limites: ela entra inteira.
-    divisao: tipo === 'despesa' ? validarDivisao(dados.divisao, valor, perfisIds) : null,
+    conta_id: contaId,
+    ajuste,
+    // Receita nao se divide entre limites: ela entra inteira. Ajuste
+    // tambem nao: nao foi compra de ninguem.
+    divisao:
+      tipo === 'despesa' && !ajuste ? validarDivisao(dados.divisao, valor, perfisIds) : null,
     parcelas,
     recorrente,
     observacao: texto(dados.observacao, 'a observação', { max: 500, obrigatorio: false }),
+  };
+}
+
+/**
+ * Os bancos do grupo: os bens de "dinheiro no banco", arquivados
+ * inclusive (um registro antigo continua apontando para eles).
+ */
+export function idsDasContas(estado) {
+  return (estado.patrimonio ?? [])
+    .filter((bem) => grupoDoTipo(bem.tipo) === 'conta')
+    .map((bem) => bem.id);
+}
+
+/** "AAAA-MM", o mes de uma fatura ou de uma conferencia. */
+function competencia(valor, campo) {
+  const limpo = texto(valor, campo, { min: 7, max: 7 });
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(limpo)) {
+    throw new ErroHttp(400, `${campo[0].toUpperCase()}${campo.slice(1)} não é um mês válido.`, 'competencia_invalida');
+  }
+  return limpo;
+}
+
+/**
+ * Pagamento de uma fatura de cartao.
+ *
+ * Nao e despesa: as compras ja foram despesas, uma por uma. E so o
+ * dinheiro saindo do banco para quitar o cartao. Sem banco, marca a
+ * fatura como paga e nao mexe em saldo nenhum.
+ */
+export function validarPagamentoDeFatura(bruto, { estado }) {
+  const dados = corpoObjeto(bruto);
+
+  return {
+    competencia: competencia(dados.competencia, 'a fatura'),
+    data: dataIso(dados.data, 'a data do pagamento'),
+    valor: inteiro(dados.valor, 'o valor pago', { min: 1, max: VALOR_MAXIMO }),
+    conta_id: referencia(dados.conta_id, 'o banco', idsDasContas(estado), { obrigatorio: false }),
+  };
+}
+
+/**
+ * A conferencia do mes: para cada banco, quanto o app dizia e
+ * quanto o banco mostrava. Fica como registro de que o mes fechou
+ * (as diferencas viram lancamentos de ajuste a parte).
+ */
+export function validarConferencia(bruto, { estado }) {
+  const dados = corpoObjeto(bruto);
+  const ids = idsDasContas(estado);
+
+  const contas = lista(dados.contas, 'os bancos conferidos', { max: 50 }).map((item) => {
+    const conta = corpoObjeto(item);
+    return {
+      conta_id: referencia(conta.conta_id, 'o banco', ids),
+      saldo_app: inteiro(conta.saldo_app, 'o saldo do app', { min: -VALOR_MAXIMO, max: VALOR_MAXIMO }),
+      saldo_banco: inteiro(conta.saldo_banco, 'o saldo do banco', {
+        min: -VALOR_MAXIMO,
+        max: VALOR_MAXIMO,
+      }),
+    };
+  });
+
+  if (contas.length === 0) {
+    throw new ErroHttp(400, 'Nenhum banco foi conferido.', 'conferencia_vazia');
+  }
+
+  return {
+    competencia: competencia(dados.competencia, 'o mês conferido'),
+    // A data vem do aparelho: o relogio do servidor e UTC, e as 22h
+    // do dia 1 no Brasil ja seriam dia 2 la.
+    data: dataIso(dados.data, 'a data da conferência'),
+    contas,
   };
 }
 

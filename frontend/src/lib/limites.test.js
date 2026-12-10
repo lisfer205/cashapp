@@ -580,3 +580,22 @@ describe('antes de configurar qualquer coisa', () => {
     expect(resultado.grupo.semLimiteDefinido).toBe(true);
   });
 });
+
+describe('ajuste da conferência não come o limite', () => {
+  it('a tarifa lançada como ajuste fica fora do limite de quem conferiu', () => {
+    const resultado = calcularLimites({
+      configuracoes: [
+        versao('2026-08-01', { alocacao_por_perfil: [{ perfil_id: 'perfil-1', percentual: 100 }] }),
+      ],
+      perfis: [{ id: 'perfil-1', nome: 'Luis' }],
+      lancamentos: [
+        despesa(30000, '2026-08-05'),
+        despesa(2500, '2026-08-31', { ajuste: true, conta_id: 'banco-1' }),
+      ],
+      periodo: periodo('mes', '2026-08-15'),
+      hoje: '2026-08-31',
+    });
+
+    expect(resultado.porPerfil[0].gasto).toBe(30000);
+  });
+});

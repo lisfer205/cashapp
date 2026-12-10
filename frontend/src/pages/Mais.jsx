@@ -15,7 +15,7 @@ import TelaCabecalho from '../components/TelaCabecalho.jsx';
 import { dinheiro } from '../lib/formato.js';
 import { totaisDeEmprestimos } from '../lib/emprestimos.js';
 import { hoje as hojeDeVerdade } from '../lib/datas.js';
-import { patrimonioLiquido } from '../lib/patrimonio.js';
+import { comMovimentos, patrimonioLiquido } from '../lib/patrimonio.js';
 import { cartoesDeCredito, podeFazer, useDados } from '../store/dados.js';
 import { usePwa } from '../store/pwa.js';
 import Icone from '../components/Icone.jsx';
@@ -28,7 +28,11 @@ export default function Mais() {
   const moeda = estado.grupo?.moeda ?? 'BRL';
 
   const emprestimos = totaisDeEmprestimos(estado.emprestimos, hoje);
-  const liquido = patrimonioLiquido(estado.patrimonio, emprestimos, hoje);
+  const liquido = patrimonioLiquido(
+    comMovimentos(estado.patrimonio, estado.lancamentos, estado.formas_pagamento),
+    emprestimos,
+    hoje,
+  );
   const cartoes = cartoesDeCredito(estado);
 
   /**

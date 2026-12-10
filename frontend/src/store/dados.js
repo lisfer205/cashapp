@@ -231,6 +231,37 @@ export const useDados = create((definir, obter) => ({
     });
   },
 
+  /** Paga (toda ou parte de) uma fatura de cartão. */
+  async pagarFatura(cartaoId, pagamento) {
+    return obter()._escrever(() =>
+      pedir(`/api/formas-pagamento/${cartaoId}/pagamentos`, { metodo: 'POST', corpo: pagamento }),
+    );
+  },
+
+  /** Desfaz um pagamento de fatura lançado errado. */
+  async desfazerPagamentoDeFatura(cartaoId, pagamentoId) {
+    return obter()._escrever(() =>
+      pedir(`/api/formas-pagamento/${cartaoId}/pagamentos/${pagamentoId}`, { metodo: 'DELETE' }),
+    );
+  },
+
+  /**
+   * Fecha a conferência: lança os ajustes e, se for a do mês,
+   * registra que o mês foi conferido — numa escrita só.
+   *
+   * @param {{ajustes: object[], conferencia: object|null}} pedido
+   */
+  async concluirConferencia({ ajustes, conferencia }) {
+    return obter()._escrever(async () => {
+      for (const ajuste of ajustes) {
+        await pedir('/api/lancamentos', { metodo: 'POST', corpo: ajuste });
+      }
+      if (conferencia) {
+        await pedir('/api/conferencias', { metodo: 'POST', corpo: conferencia });
+      }
+    });
+  },
+
   async salvarConfiguracao(versao) {
     return obter()._escrever(() =>
       pedir('/api/configuracoes', { metodo: 'POST', corpo: versao }),

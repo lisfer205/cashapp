@@ -145,7 +145,15 @@ export function familiaDoTipo(tipo) {
 export function ultimaAvaliacaoAte(item, data) {
   const candidatas = [
     ...(item.data_aquisicao
-      ? [{ data: item.data_aquisicao, valor: item.valor_aquisicao ?? item.valor_atual ?? 0 }]
+      ? [
+          {
+            data: item.data_aquisicao,
+            valor: item.valor_aquisicao ?? item.valor_atual ?? 0,
+            // O cadastro também é uma "foto" do saldo, tirada na
+            // hora em que o bem foi criado.
+            registrado_em: item.criado_em,
+          },
+        ]
       : []),
     ...(item.historico_valores ?? []),
   ]
@@ -171,9 +179,14 @@ export function valorEm(item, data) {
 
   if (!base) {
     // Nada registrado ate esta data: o bem ainda nem existia.
-    return item.data_aquisicao && data < item.data_aquisicao ? 0 : (item.valor_atual ?? 0);
+    if (item.data_aquisicao && data < item.data_aquisicao) return 0;
+    return (item.valor_atual ?? 0) + somaDosMovimentos(item, null, data);
   }
 
+  return valorProjetado(item, base, data) + somaDosMovimentos(item, base, data);
+}
+
+function valorProjetado(item, base, data) {
   const taxa = item.taxa_variacao_anual;
   if (typeof taxa !== 'number' || taxa === 0) return base.valor;
 
@@ -183,6 +196,116 @@ export function valorEm(item, data) {
   // Juro composto: um carro que perde 15% ao ano perde 15% do que
   // sobrou, nao 15% do valor de fabrica.
   return Math.round(base.valor * (1 + taxa / 100) ** anos);
+}
+
+// ---------------------------------------------------------------
+// Saldo das contas: o que os lancamentos movem
+// ---------------------------------------------------------------
+
+/**
+ * O saldo de um banco e "o ultimo valor que a pessoa digitou, mais
+ * o que entrou e menos o que saiu DEPOIS dele".
+ *
+ * O "depois" e o ponto delicado. Quem confere o app do banco e
+ * digita o saldo ja tem ali dentro tudo o que foi gasto antes; se
+ * o app somasse de novo, contaria duas vezes. Entao:
+ *
+ *   - movimento em dia posterior ao saldo digitado: conta;
+ *   - movimento no MESMO dia: conta so se foi lancado depois de o
+ *     saldo ser digitado (compara a hora de registro de cada um);
+ *   - saldo antigo, sem hora de registro: o movimento do mesmo dia
+ *     conta (todo lancamento com banco e posterior a ele).
+ *
+ * @param {object} item   bem, com `movimentos` (ver comMovimentos)
+ * @param {object|null} base  a avaliacao que vale de ponto de partida
+ * @param {string} data
+ */
+function somaDosMovimentos(item, base, data) {
+  let soma = 0;
+
+  for (const movimento of item.movimentos ?? []) {
+    if (movimento.data > data) continue;
+
+    if (base) {
+      if (movimento.data < base.data) continue;
+      if (
+        movimento.data === base.data &&
+        base.registrado_em &&
+        (movimento.registrado_em ?? '') <= base.registrado_em
+      ) {
+        continue;
+      }
+    }
+
+    soma += movimento.valor;
+  }
+
+  return soma;
+}
+
+/**
+ * Separa, por banco, o que entrou e saiu dele.
+ *
+ *   - receita com banco: entra (+)
+ *   - despesa com banco: sai (-) — inclui os ajustes da conferencia
+ *   - pagamento de fatura de cartao: sai (-). As compras no cartao
+ *     nao tiram do banco; e o pagamento da fatura que tira.
+ *
+ * Lancamento arquivado nao conta.
+ *
+ * @param {object[]} lancamentos
+ * @param {object[]} [formas]  formas de pagamento (para as faturas pagas)
+ * @returns {Map<string, {data: string, valor: number, registrado_em: string|undefined}[]>}
+ */
+export function movimentosPorConta(lancamentos, formas = []) {
+  const porConta = new Map();
+  const anotar = (contaId, movimento) => {
+    const lista = porConta.get(contaId) ?? [];
+    lista.push(movimento);
+    porConta.set(contaId, lista);
+  };
+
+  for (const lancamento of lancamentos ?? []) {
+    if (!lancamento.conta_id || lancamento.arquivado) continue;
+
+    const sinal = lancamento.tipo === 'receita' ? 1 : -1;
+    anotar(lancamento.conta_id, {
+      data: lancamento.data,
+      valor: sinal * lancamento.valor,
+      registrado_em: lancamento.criado_em,
+    });
+  }
+
+  for (const forma of formas ?? []) {
+    for (const pagamento of forma.pagamentos_fatura ?? []) {
+      if (!pagamento.conta_id) continue;
+      anotar(pagamento.conta_id, {
+        data: pagamento.data,
+        valor: -pagamento.valor,
+        registrado_em: pagamento.registrado_em,
+      });
+    }
+  }
+
+  return porConta;
+}
+
+/**
+ * Os bens com os movimentos de cada um pendurados, prontos para
+ * valorEm. Quem mostra valor de bem deve passar por aqui.
+ */
+export function comMovimentos(bens, lancamentos, formas = []) {
+  const porConta = movimentosPorConta(lancamentos, formas);
+  if (porConta.size === 0) return bens;
+
+  return bens.map((bem) =>
+    porConta.has(bem.id) ? { ...bem, movimentos: porConta.get(bem.id) } : bem,
+  );
+}
+
+/** Os bens que podem receber lancamento: os de "dinheiro no banco". */
+export function contasDoPatrimonio(bens) {
+  return (bens ?? []).filter((bem) => !bem.arquivado && grupoDoTipo(bem.tipo) === 'conta');
 }
 
 /** Diz se o valor exibido e estimado (projetado) ou registrado. */

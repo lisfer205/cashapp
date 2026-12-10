@@ -473,3 +473,44 @@ describe('aviso de fatura vencendo', () => {
     expect(faturasVencendo([desativado, debito], lancamentos, '2026-08-13')).toHaveLength(0);
   });
 });
+
+describe('pagar a fatura', () => {
+  // Fatura de agosto: fechou 05/08, vence 15/08, R$ 500,00.
+  const lancamentos = [compra(50000, '2026-08-01')];
+  const pagamento = (valor, extras = {}) => ({
+    id: `pg-${valor}`,
+    competencia: '2026-08',
+    data: '2026-08-10',
+    valor,
+    conta_id: 'banco-1',
+    ...extras,
+  });
+
+  it('pagar tudo marca a fatura como paga e cala o aviso', () => {
+    const pago = { ...cartao, pagamentos_fatura: [pagamento(50000)] };
+    const agosto = faturasDoCartao(pago, lancamentos, '2026-08-13').find(
+      (f) => f.competencia === '2026-08',
+    );
+
+    expect(agosto).toMatchObject({ pago: 50000, restante: 0, paga: true });
+    expect(faturasVencendo([pago], lancamentos, '2026-08-13')).toHaveLength(0);
+  });
+
+  it('pagar uma parte deixa o resto em aberto, e o aviso mostra o resto', () => {
+    const metade = { ...cartao, pagamentos_fatura: [pagamento(20000)] };
+    const agosto = faturasDoCartao(metade, lancamentos, '2026-08-13').find(
+      (f) => f.competencia === '2026-08',
+    );
+
+    expect(agosto).toMatchObject({ pago: 20000, restante: 30000, paga: false });
+    expect(faturasVencendo([metade], lancamentos, '2026-08-13')[0].total).toBe(30000);
+  });
+
+  it('pagamento de outra fatura não conta nesta', () => {
+    const outra = { ...cartao, pagamentos_fatura: [pagamento(50000, { competencia: '2026-07' })] };
+    const agosto = faturasDoCartao(outra, lancamentos, '2026-08-13').find(
+      (f) => f.competencia === '2026-08',
+    );
+    expect(agosto.paga).toBe(false);
+  });
+});

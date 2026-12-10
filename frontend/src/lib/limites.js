@@ -258,7 +258,12 @@ export function calcularLimites({ configuracoes, perfis, lancamentos, periodo, h
     orcamento.limiteDeGasto,
   );
 
-  const doPeriodo = filtrar(lancamentos, { inicio: periodo.inicio, fim: periodo.fim });
+  // Ajuste da conferencia (tarifa que o banco cobrou, por exemplo)
+  // nao foi compra de ninguem: aparece nos resumos, mas nao come o
+  // limite de gastos de ninguem.
+  const doPeriodo = filtrar(lancamentos, { inicio: periodo.inicio, fim: periodo.fim }).filter(
+    (l) => !l.ajuste,
+  );
 
   // ---- Grupo: tudo que saiu no periodo ----
   const gastoTotal = totalDeDespesas(doPeriodo);

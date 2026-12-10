@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  comMovimentos,
   comNovoValor,
+  contasDoPatrimonio,
+  movimentosPorConta,
   evolucao,
   familiaDoTipo,
   patrimonioLiquido,
@@ -300,3 +303,126 @@ describe('patrimônio líquido', () => {
     expect(serie[0].bens).toBeLessThan(serie[1].bens);
   });
 });
+
+describe('saldo do banco segue os lançamentos', () => {
+  // Cadastrado em 01/08 com R$ 1.000,00.
+  const banco = {
+    id: 'b1',
+    tipo: 'conta',
+    nome: 'Nubank',
+    valor_atual: 100000,
+    data_aquisicao: '2026-08-01',
+    criado_em: '2026-08-01T10:00:00.000Z',
+    historico_valores: [],
+  };
+
+  const lancamento = (extra) => ({
+    tipo: 'despesa',
+    valor: 10000,
+    data: '2026-08-10',
+    conta_id: 'b1',
+    criado_em: '2026-08-10T12:00:00.000Z',
+    ...extra,
+  });
+
+  it('despesa tira, receita põe, só até a data pedida', () => {
+    const [comMov] = comMovimentos(
+      [banco],
+      [
+        lancamento({ valor: 10000, data: '2026-08-10' }),
+        lancamento({ tipo: 'receita', valor: 50000, data: '2026-08-15' }),
+      ],
+    );
+
+    expect(valorEm(comMov, '2026-08-09')).toBe(100000);
+    expect(valorEm(comMov, '2026-08-10')).toBe(90000);
+    expect(valorEm(comMov, '2026-08-31')).toBe(140000);
+  });
+
+  it('arquivado, sem banco ou de outro banco não mexe', () => {
+    const [comMov] = comMovimentos(
+      [banco],
+      [
+        lancamento({ arquivado: true }),
+        lancamento({ conta_id: null }),
+        lancamento({ conta_id: 'outro' }),
+      ],
+    );
+    expect(valorEm(comMov, '2026-08-31')).toBe(100000);
+  });
+
+  it('saldo digitado depois zera a conta: o que veio antes já está nele', () => {
+    const corrigido = {
+      ...banco,
+      historico_valores: [
+        { data: '2026-08-20', valor: 70000, registrado_em: '2026-08-20T18:00:00.000Z' },
+      ],
+    };
+    const [comMov] = comMovimentos(
+      [corrigido],
+      [
+        lancamento({ data: '2026-08-10' }), // antes: já no saldo digitado
+        lancamento({ data: '2026-08-20', criado_em: '2026-08-20T09:00:00.000Z' }), // mesmo dia, antes
+        lancamento({ data: '2026-08-20', criado_em: '2026-08-20T21:00:00.000Z' }), // mesmo dia, depois
+        lancamento({ data: '2026-08-25' }), // depois
+      ],
+    );
+
+    expect(valorEm(comMov, '2026-08-31')).toBe(70000 - 10000 - 10000);
+  });
+
+  it('saldo antigo sem hora: o lançamento do mesmo dia conta', () => {
+    const antigo = { ...banco, historico_valores: [{ data: '2026-08-20', valor: 70000 }] };
+    const [comMov] = comMovimentos([antigo], [lancamento({ data: '2026-08-20' })]);
+    expect(valorEm(comMov, '2026-08-20')).toBe(60000);
+  });
+
+  it('lançamento do dia do cadastro, feito depois dele, conta', () => {
+    const [comMov] = comMovimentos(
+      [banco],
+      [lancamento({ data: '2026-08-01', criado_em: '2026-08-01T15:00:00.000Z' })],
+    );
+    expect(valorEm(comMov, '2026-08-01')).toBe(90000);
+  });
+
+  it('sem lançamento com banco, nada muda', () => {
+    const bens = [banco];
+    expect(comMovimentos(bens, [])).toBe(bens);
+    expect(movimentosPorConta([lancamento({ conta_id: null })]).size).toBe(0);
+  });
+
+  it('só banco recebe lançamento', () => {
+    const contas = contasDoPatrimonio([
+      banco,
+      { id: 'c', tipo: 'veiculo' },
+      { id: 'p', tipo: 'poupanca' },
+      { id: 'x', tipo: 'conta', arquivado: true },
+    ]);
+    expect(contas.map((c) => c.id)).toEqual(['b1', 'p']);
+  });
+});
+
+describe('pagar a fatura tira do banco', () => {
+  it('o pagamento sai do banco escolhido; a compra no cartão, não', () => {
+    const banco = {
+      id: 'b1',
+      tipo: 'conta',
+      valor_atual: 200000,
+      data_aquisicao: '2026-08-01',
+      criado_em: '2026-08-01T10:00:00.000Z',
+    };
+    const cartao = {
+      id: 'c1',
+      tipo: 'cartao_credito',
+      pagamentos_fatura: [
+        { id: 'pg', competencia: '2026-08', data: '2026-08-15', valor: 50000, conta_id: 'b1' },
+        { id: 'pg2', competencia: '2026-07', data: '2026-08-15', valor: 9999, conta_id: null },
+      ],
+    };
+
+    const [comMov] = comMovimentos([banco], [], [cartao]);
+    expect(valorEm(comMov, '2026-08-14')).toBe(200000);
+    expect(valorEm(comMov, '2026-08-15')).toBe(150000);
+  });
+});
+

@@ -74,21 +74,29 @@ export default function CartaoDoPerfil() {
             {perfil.papel === 'admin' ? 'Administrador' : 'Membro'} · {grupo?.nome}
           </div>
 
-          <div className="perfil__acoes">
-            <button
-              type="button"
-              className="link-botao"
-              onClick={() => seletor.current?.click()}
-              disabled={ocupado}
-            >
-              {preparando ? 'Preparando…' : perfil.foto ? 'Trocar foto' : 'Pôr foto'}
-            </button>
-            {perfil.foto && !preparando && (
-              <button type="button" className="link-botao" onClick={tirarFoto} disabled={ocupado}>
-                Tirar foto
-              </button>
-            )}
-          </div>
+          {/*
+            Sem foto, não há texto: o selo da câmera na própria
+            bolinha já diz onde tocar.
+          */}
+          {preparando ? (
+            <div className="perfil__acoes campo__dica">Preparando a foto…</div>
+          ) : (
+            perfil.foto && (
+              <div className="perfil__acoes">
+                <button
+                  type="button"
+                  className="link-botao"
+                  onClick={() => seletor.current?.click()}
+                  disabled={ocupado}
+                >
+                  Trocar foto
+                </button>
+                <button type="button" className="link-botao" onClick={tirarFoto} disabled={ocupado}>
+                  Tirar foto
+                </button>
+              </div>
+            )
+          )}
         </div>
       </div>
 

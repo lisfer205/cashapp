@@ -13,15 +13,18 @@
  * ===============================================================
  */
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import Aviso from '../components/Aviso.jsx';
 import Avatar from '../components/Avatar.jsx';
 import BarraDeProgresso from '../components/BarraDeProgresso.jsx';
 import BotaoTema from '../components/BotaoTema.jsx';
+import FolhaDeConferencia from '../components/FolhaDeConferencia.jsx';
 import Metrica from '../components/Metrica.jsx';
 import { faturasVencendo } from '../lib/cartao.js';
+import { conferenciaPendente, rotuloDoMes } from '../lib/conferencia.js';
+import { comMovimentos, contasDoPatrimonio } from '../lib/patrimonio.js';
 import { hoje as hojeDeVerdade, periodo as montarPeriodo } from '../lib/datas.js';
 import { alertasDeEmprestimos } from '../lib/emprestimos.js';
 import { dataAmigavel, dinheiro, formatarData, percentual, pluralizar } from '../lib/formato.js';
@@ -37,6 +40,28 @@ export default function Inicio() {
   const moeda = estado.grupo?.moeda ?? 'BRL';
 
   const mes = useMemo(() => montarPeriodo('mes', hoje), [hoje]);
+
+  /**
+   * A conferência do dia 1: do primeiro dia do mês em diante, até
+   * alguém conferir, o mês passado fica pedindo para bater os
+   * saldos com os bancos. Só para quem pode lançar e cuidar do
+   * patrimônio (é quem consegue concluir).
+   */
+  const bancos = useMemo(
+    () =>
+      comMovimentos(
+        contasDoPatrimonio(estado.patrimonio),
+        estado.lancamentos,
+        estado.formas_pagamento,
+      ),
+    [estado.patrimonio, estado.lancamentos, estado.formas_pagamento],
+  );
+  const podeConferir =
+    podeFazer(estado, 'gerenciar_patrimonio') && podeFazer(estado, 'lancar_proprio');
+  const mesParaConferir = podeConferir
+    ? conferenciaPendente({ hoje, conferencias: estado.grupo?.conferencias, contas: bancos })
+    : null;
+  const [conferindo, setConferindo] = useState(false);
 
   const resumo = useMemo(
     () =>
@@ -124,6 +149,33 @@ export default function Inicio() {
       </header>
 
       <div className="pilha">
+        {/* ---- Conferência do mês ---- */}
+        {mesParaConferir && (
+          <div className="cartao">
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              <span style={{ color: 'var(--destaque)', marginTop: 2 }}>
+                <Icone nome="banco" tamanho={24} />
+              </span>
+              <div>
+                <div style={{ fontWeight: 600 }}>
+                  Conferir os saldos de {rotuloDoMes(mesParaConferir).toLowerCase()}
+                </div>
+                <p className="texto-suave" style={{ fontSize: 14, margin: '4px 0 12px' }}>
+                  Compare o saldo de cada banco com o app. O que não bater vira um ajuste, e tudo
+                  fecha no centavo.
+                </p>
+                <button
+                  type="button"
+                  className="botao botao--destaque"
+                  onClick={() => setConferindo(true)}
+                >
+                  Conferir agora
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ---- Avisos ---- */}
         {semConfiguracao ? (
           <div className="cartao">
@@ -319,6 +371,14 @@ export default function Inicio() {
           Ver resumo completo
         </Link>
       </div>
+
+      {conferindo && (
+        <FolhaDeConferencia
+          contas={bancos}
+          competencia={mesParaConferir}
+          aoFechar={() => setConferindo(false)}
+        />
+      )}
     </>
   );
 }

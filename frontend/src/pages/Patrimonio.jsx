@@ -34,12 +34,14 @@ import {
 
 import Aviso from '../components/Aviso.jsx';
 import CampoValor from '../components/CampoValor.jsx';
+import FolhaDeConferencia from '../components/FolhaDeConferencia.jsx';
 import Campo from '../components/Campo.jsx';
 import Folha from '../components/Folha.jsx';
 import Icone from '../components/Icone.jsx';
 import ListaVazia from '../components/ListaVazia.jsx';
 import TelaCabecalho from '../components/TelaCabecalho.jsx';
-import { adicionarMeses, fimDoMes, hoje as hojeDeVerdade } from '../lib/datas.js';
+import { adicionarMeses, fimDoMes, formatarData, hoje as hojeDeVerdade } from '../lib/datas.js';
+import { conferenciaPendente, ultimaConferencia } from '../lib/conferencia.js';
 import { totaisDeEmprestimos } from '../lib/emprestimos.js';
 import { dinheiro, dinheiroCurto, formatarCompetencia } from '../lib/formato.js';
 import { useMoldura } from '../lib/paleta.js';
@@ -47,6 +49,7 @@ import {
   TIPOS_DE_PATRIMONIO,
   TIPOS_SIMPLES,
   bensPorGrupo,
+  comMovimentos,
   grupoDoTipo,
   patrimonioLiquido,
   valorEhEstimado,
@@ -82,8 +85,14 @@ export default function Patrimonio() {
 
   // null = fechado; 'novo' = cadastrando; um bem = editando.
   const [aberto, setAberto] = useState(null);
+  // A conferência aberta: {contas, competencia} ou null.
+  const [conferindo, setConferindo] = useState(null);
 
-  const bens = useMemo(() => ativos(estado.patrimonio), [estado.patrimonio]);
+  // Os bancos já com o que os lançamentos tiraram e puseram.
+  const bens = useMemo(
+    () => comMovimentos(ativos(estado.patrimonio), estado.lancamentos, estado.formas_pagamento),
+    [estado.patrimonio, estado.lancamentos, estado.formas_pagamento],
+  );
 
   const emprestimosHoje = useMemo(
     () => totaisDeEmprestimos(ativos(estado.emprestimos), hoje),
@@ -179,6 +188,14 @@ export default function Patrimonio() {
                 </span>
               </div>
 
+              {grupo.grupo === 'conta' && (
+                <ConferenciaDosBancos
+                  bancos={grupo.itens.map((item) => item.bem)}
+                  admin={admin}
+                  aoConferir={setConferindo}
+                />
+              )}
+
               <ul className="lista">
                 {grupo.itens.map(({ bem, valor }) => (
                   <li key={bem.id}>
@@ -259,9 +276,60 @@ export default function Patrimonio() {
       )}
 
       {aberto && (
-        <FolhaDeBem bem={aberto === 'novo' ? null : aberto} aoFechar={() => setAberto(null)} />
+        <FolhaDeBem
+          bem={aberto === 'novo' ? null : aberto}
+          aoFechar={() => setAberto(null)}
+          aoConferir={(banco) => {
+            setAberto(null);
+            setConferindo({ contas: [banco], competencia: null });
+          }}
+        />
+      )}
+
+      {conferindo && (
+        <FolhaDeConferencia
+          contas={conferindo.contas}
+          competencia={conferindo.competencia}
+          aoFechar={() => setConferindo(null)}
+        />
       )}
     </>
+  );
+}
+
+/**
+ * Embaixo do título "Dinheiro no banco": quando foi a última
+ * conferência, e o botão de conferir. Se o mês passado ainda não
+ * foi conferido, a conferência registra o mês.
+ */
+function ConferenciaDosBancos({ bancos, admin, aoConferir }) {
+  const estado = useDados();
+  const hoje = hojeDeVerdade();
+  const conferencias = estado.grupo?.conferencias ?? [];
+  const pendente = conferenciaPendente({ hoje, conferencias, contas: bancos });
+  const ultima = ultimaConferencia(conferencias);
+  const quem = estado.perfis.find((p) => p.id === ultima?.perfil_id)?.nome;
+  const podeConferir = admin && podeFazer(estado, 'lancar_proprio');
+
+  return (
+    <div className="entre" style={{ marginBottom: 8, gap: 12 }}>
+      <span className="campo__dica" style={{ margin: 0 }}>
+        {pendente
+          ? 'Falta conferir o mês passado.'
+          : ultima
+            ? `Conferido em ${formatarData(ultima.data)}${quem ? ` por ${quem}` : ''}.`
+            : 'Ainda não conferido com os bancos.'}
+      </span>
+      {podeConferir && (
+        <button
+          type="button"
+          className="link-botao"
+          onClick={() => aoConferir({ contas: bancos, competencia: pendente })}
+        >
+          Conferir saldos
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -281,7 +349,7 @@ function DicaDoGrafico({ active, payload, label, moeda }) {
 // Cadastro e edição: tipo, nome, valor
 // ---------------------------------------------------------------
 
-function FolhaDeBem({ bem, aoFechar }) {
+function FolhaDeBem({ bem, aoFechar, aoConferir }) {
   const estado = useDados();
   const { criar, atualizar, arquivar, avaliar, salvando } = estado;
   const moeda = estado.grupo?.moeda ?? 'BRL';
@@ -299,6 +367,14 @@ function FolhaDeBem({ bem, aoFechar }) {
   const [confirmando, setConfirmando] = useState(false);
 
   const info = TIPOS_DE_PATRIMONIO[grupoDoTipo(tipo)];
+
+  /**
+   * Banco já cadastrado não tem o saldo trocado à mão: a diferença
+   * para o banco de verdade vira um ajuste, pela conferência. Assim
+   * nada some sem explicação e tudo continua batendo no centavo.
+   */
+  const bancoCadastrado =
+    editando && grupoDoTipo(bem.tipo) === 'conta' && grupoDoTipo(tipo) === 'conta';
   const podeSalvar = nome.trim().length > 0 && typeof valor === 'number' && !salvando;
 
   async function enviar(evento) {
@@ -375,13 +451,34 @@ function FolhaDeBem({ bem, aoFechar }) {
           />
         </Campo>
 
-        <CampoValor
-          id="valor-bem"
-          rotulo={info.rotuloValor}
-          valor={valor}
-          aoMudar={setValor}
-          moeda={moeda}
-        />
+        {bancoCadastrado ? (
+          <div className="cartao" style={{ padding: 14, boxShadow: 'none' }}>
+            <div className="entre">
+              <span>Saldo hoje</span>
+              <strong className="numero">{dinheiro(valorDeHoje, moeda)}</strong>
+            </div>
+            <p className="campo__dica" style={{ margin: '6px 0 10px' }}>
+              Muda sozinho com os lançamentos deste banco. Não bate com o app do banco? Confira:
+              a diferença vira um ajuste.
+            </p>
+            <button type="button" className="botao" onClick={() => aoConferir(bem)}>
+              Conferir com o banco
+            </button>
+          </div>
+        ) : (
+          <CampoValor
+            id="valor-bem"
+            rotulo={info.rotuloValor}
+            dica={
+              grupoDoTipo(tipo) === 'conta'
+                ? 'O saldo de hoje. Depois, os lançamentos com este banco mexem nele sozinhos.'
+                : undefined
+            }
+            valor={valor}
+            aoMudar={setValor}
+            moeda={moeda}
+          />
+        )}
 
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
